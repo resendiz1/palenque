@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\BetStatus;
+use App\Enums\StreamPlatform;
+use App\Enums\StreamResult;
+use App\Enums\StreamStatus;
+use Database\Factories\StreamFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'code', 'title', 'red_participant', 'green_participant', 'start_at', 'status',
+    'platform', 'offers_open', 'embed_input', 'embed_src', 'source_href', 'result',
+    'commission_rate', 'created_by', 'finished_at',
+])]
+class Stream extends Model
+{
+    /** @use HasFactory<StreamFactory> */
+    use HasFactory;
+
+    protected function casts(): array
+    {
+        return [
+            'start_at' => 'datetime',
+            'status' => StreamStatus::class,
+            'platform' => StreamPlatform::class,
+            'result' => StreamResult::class,
+            'offers_open' => 'boolean',
+            'commission_rate' => 'decimal:2',
+            'finished_at' => 'datetime',
+        ];
+    }
+
+    public function bets(): HasMany
+    {
+        return $this->hasMany(Bet::class);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(RoomComment::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'created_by');
+    }
+
+    public function scopeLive(Builder $query): Builder
+    {
+        return $query->where('status', StreamStatus::EnVivo);
+    }
+
+    public function scopeUpcoming(Builder $query): Builder
+    {
+        return $query->where('status', StreamStatus::Programada);
+    }
+
+    public function scopeFinished(Builder $query): Builder
+    {
+        return $query->where('status', StreamStatus::Finalizada);
+    }
+
+    public function embedUrl(): ?string
+    {
+        if ($this->platform !== StreamPlatform::Twitch || ! $this->embed_src) {
+            return $this->embed_src;
+        }
+
+        $parts = parse_url($this->embed_src);
+
+        if ($parts === false || ! isset($parts['host'])) {
+            return $this->embed_src;
+        }
+
+        parse_str($parts['query'] ?? '', $query);
+        $query['parent'] = request()->getHost();
+
+        return ($parts['scheme'] ?? 'https').'://'.$parts['host'].($parts['path'] ?? '').'?'.http_build_query($query);
+    }
+
+    public function isLive(): bool
+    {
+        return $this->status === StreamStatus::EnVivo;
+    }
+
+    public function acceptsOffers(): bool
+    {
+        return $this->status === StreamStatus::EnVivo && $this->offers_open;
+    }
+
+    public function pendingOffersCount(?string $side = null): int
+    {
+        return $this->bets()
+            ->where('status', BetStatus::Pendiente)
+            ->when($side, fn (Builder $q) => $q->where('side', $side))
+            ->count();
+    }
+}

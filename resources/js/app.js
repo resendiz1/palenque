@@ -1,0 +1,139 @@
+const money = (value) =>
+    '$' +
+    Number(value || 0).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+
+// Menú de navegación responsive
+const topnav = document.querySelector('.topnav');
+const navToggle = document.querySelector('.nav-toggle');
+if (topnav && navToggle) {
+    const navDropdowns = Array.from(topnav.querySelectorAll('.nav-dropdown'));
+    const closeDropdowns = () => navDropdowns.forEach((item) => (item.open = false));
+    const setMenu = (open) => {
+        topnav.classList.toggle('menu-open', open);
+        navToggle.setAttribute('aria-expanded', String(open));
+        navToggle.textContent = open ? '✕' : '☰';
+        if (!open) closeDropdowns();
+    };
+    navToggle.addEventListener('click', () => setMenu(!topnav.classList.contains('menu-open')));
+    topnav.querySelectorAll('a.nav-link').forEach((link) =>
+        link.addEventListener('click', () => {
+            setMenu(false);
+            closeDropdowns();
+        }),
+    );
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        closeDropdowns();
+        if (topnav.classList.contains('menu-open')) setMenu(false);
+    });
+    document.addEventListener('click', (event) => {
+        if (topnav.classList.contains('menu-open') && !topnav.contains(event.target)) setMenu(false);
+        if (!event.target.closest('.nav-dropdown')) closeDropdowns();
+    });
+}
+
+// Modales
+const bindDialog = (dialog) => {
+    dialog.querySelectorAll('[data-close]').forEach((button) =>
+        button.addEventListener('click', () => dialog.close()),
+    );
+    dialog.addEventListener('click', (event) => {
+        const rect = dialog.getBoundingClientRect();
+        const outside =
+            event.clientX < rect.left ||
+            event.clientX > rect.right ||
+            event.clientY < rect.top ||
+            event.clientY > rect.bottom;
+        if (outside) dialog.close();
+    });
+};
+document.querySelectorAll('[data-open]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const dialog = document.getElementById(button.dataset.open);
+        if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
+    });
+});
+document.querySelectorAll('dialog').forEach(bindDialog);
+
+// Resúmenes de importe y selección de fichas
+const updateSummary = (form) => {
+    const input = form.querySelector('[data-amount]');
+    if (!input) return;
+    const amount = Number(input.value) || 0;
+    const remaining = Number(form.dataset.available || 0) - amount;
+    const amountNode = form.querySelector('[data-summary-amount]');
+    const totalNode = form.querySelector('[data-summary-total]');
+    const remainingNode = form.querySelector('[data-summary-remaining]');
+    if (amountNode) amountNode.textContent = money(amount);
+    if (totalNode) totalNode.textContent = money(amount);
+    if (remainingNode) remainingNode.textContent = money(Math.max(remaining, 0));
+};
+document.querySelectorAll('form').forEach((form) => {
+    const input = form.querySelector('[data-amount]');
+    if (input) {
+        input.addEventListener('input', () => updateSummary(form));
+        updateSummary(form);
+        form.querySelectorAll('[data-denoms] button, .denom-grid button[data-value]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const scope = button.closest('[data-denoms], .denom-grid');
+                if (scope) {
+                    scope.querySelectorAll('button').forEach((item) => item.classList.remove('selected'));
+                }
+                button.classList.add('selected');
+                input.value = button.dataset.value;
+                updateSummary(form);
+            });
+        });
+    }
+
+    form.querySelectorAll('[data-methods] .method-option').forEach((option) => {
+        option.addEventListener('click', () => {
+            option.parentElement.querySelectorAll('.method-option').forEach((item) => item.classList.remove('selected'));
+            option.classList.add('selected');
+            const methodInput = form.querySelector('input[name="method"]');
+            if (methodInput) methodInput.value = option.dataset.method;
+            form.querySelectorAll('[data-method-fields]').forEach((group) => {
+                group.hidden = group.dataset.methodFields !== option.dataset.method;
+            });
+        });
+    });
+});
+
+// Selección de lado dentro de la sala (solo visual del formulario)
+document.querySelectorAll('.choose-side').forEach((group) => {
+    group.querySelectorAll('.side-choice').forEach((button) => {
+        button.addEventListener('click', () => {
+            group.querySelectorAll('.side-choice').forEach((item) => item.classList.remove('selected'));
+            button.classList.add('selected');
+            const form = document.querySelector('#offer-form');
+            if (form) {
+                const side = button.dataset.side;
+                let hidden = form.querySelector('input[name="side"]');
+                if (!hidden) {
+                    hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = 'side';
+                    form.appendChild(hidden);
+                }
+                hidden.value = side;
+            }
+        });
+    });
+});
+
+// Confirmación simple para acciones destructivas
+document.querySelectorAll('form[data-confirm]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+        if (!window.confirm(form.dataset.confirm)) {
+            event.preventDefault();
+        }
+    });
+});
+
+// Auto-ocultar el aviso superior
+document.querySelectorAll('.toast[data-auto-hide]').forEach((toast) => {
+    setTimeout(() => toast.classList.remove('show'), 4200);
+});
