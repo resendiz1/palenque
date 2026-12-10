@@ -67,10 +67,10 @@ class Stream extends Model
         return $query->where('status', StreamStatus::Finalizada);
     }
 
-    public function embedUrl(): ?string
+    public function embedUrl(bool $autoplay = false): ?string
     {
-        if ($this->platform !== StreamPlatform::Twitch || ! $this->embed_src) {
-            return $this->embed_src;
+        if (! $this->embed_src) {
+            return null;
         }
 
         $parts = parse_url($this->embed_src);
@@ -79,10 +79,34 @@ class Stream extends Model
             return $this->embed_src;
         }
 
+        $query = [];
         parse_str($parts['query'] ?? '', $query);
-        $query['parent'] = request()->getHost();
 
-        return ($parts['scheme'] ?? 'https').'://'.$parts['host'].($parts['path'] ?? '').'?'.http_build_query($query);
+        if ($this->platform === StreamPlatform::Twitch) {
+            $query['parent'] = request()->getHost();
+        }
+
+        if ($autoplay) {
+            $query = array_merge($query, $this->autoplayParams());
+        }
+
+        $base = ($parts['scheme'] ?? 'https').'://'.$parts['host'].($parts['path'] ?? '');
+        $queryString = http_build_query($query);
+
+        return $queryString === '' ? $base : $base.'?'.$queryString;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function autoplayParams(): array
+    {
+        return match ($this->platform) {
+            StreamPlatform::YouTube => ['autoplay' => '1', 'mute' => '1', 'playsinline' => '1'],
+            StreamPlatform::Twitch => ['autoplay' => 'true', 'muted' => 'true'],
+            StreamPlatform::Facebook => ['autoplay' => 'true'],
+            default => [],
+        };
     }
 
     public function isLive(): bool

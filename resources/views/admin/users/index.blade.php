@@ -1,7 +1,6 @@
 @extends('layouts.admin')
 
 @section('title', 'Usuarios')
-@section('breadcrumb')Administración <span>/</span> <b>Usuarios</b>@endsection
 
 @php
     $verificationBadge = fn ($verified) => $verified ? 'status-open' : 'status-review';

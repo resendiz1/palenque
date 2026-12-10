@@ -63,7 +63,7 @@
           <div class="form-grid">
             <div class="field full"><label for="current_password">Contraseña actual</label><input id="current_password" name="current_password" type="password" placeholder="••••••••" required autocomplete="current-password"></div>
             <div class="field"><label for="password">Nueva contraseña</label><input id="password" name="password" type="password" placeholder="••••••••" required autocomplete="new-password"></div>
-            <div class="field"><label for="password_confirmation">Confirmar contraseña</label><input id="password_confirmation" name="password_confirmation" type="password" placeholder="••••••••" required autocomplete="new-password"></div>
+            <div class="field"><label for="password_confirmation">Confirmar contraseña</label><input id="password_confirmation" name="password_confirmation" type="password" placeholder="••••••••" required autocomplete="new-password" data-rule="match" data-match="password"></div>
           </div>
           <div class="settings-row">
             <div><b>Verificación en dos pasos</b><small>{{ $twoFactor ? 'Activa: se solicita un código al iniciar sesión.' : 'Agrega una capa extra de seguridad (TOTP).' }}</small></div>
@@ -97,7 +97,7 @@
         @endif
         <form method="POST" action="{{ route('profile.avatar') }}" enctype="multipart/form-data" style="display:grid;gap:9px;justify-items:center">
           @csrf
-          <input name="avatar" type="file" accept="image/png,image/jpeg" required style="font-size:12px">
+          <input name="avatar" type="file" accept="image/png,image/jpeg" required data-rule="file" data-accept="image/png,image/jpeg" data-max-size="2048" style="font-size:12px">
           <button class="button button-outline" type="submit">Subir foto</button>
         </form>
         <small class="form-note">Formatos permitidos: JPG o PNG (máx. 2 MB).</small>

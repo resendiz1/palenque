@@ -1,7 +1,6 @@
 @extends('layouts.admin')
 
 @section('title', 'Usuario '.$user->displayName())
-@section('breadcrumb')Administración <span>/</span> <a href="{{ route('admin.users.index') }}">Usuarios</a> <span>/</span> <b>{{ $user->displayName() }}</b>@endsection
 
 @php
     $verificationBadge = fn ($verified) => $verified ? 'status-open' : 'status-review';

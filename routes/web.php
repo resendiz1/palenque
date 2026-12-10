@@ -56,6 +56,7 @@ Route::middleware(['participant', 'auth'])->group(function () {
 
     Route::get('cuenta', [AccountController::class, 'index'])->name('account.index');
     Route::post('cuenta/deposito', [AccountController::class, 'deposit'])->name('account.deposit');
+    Route::post('cuenta/deposito/{movement}/comprobante', [AccountController::class, 'uploadReceipt'])->name('account.deposit.receipt');
     Route::post('cuenta/retiro', [AccountController::class, 'withdraw'])->name('account.withdraw');
 });
 
@@ -84,8 +85,12 @@ Route::prefix('admin')->name('admin.')->middleware('auth:admin')->group(function
     Route::get('/', Admin\DashboardController::class)->name('dashboard');
 
     Route::get('depositos', [Admin\MovementController::class, 'index'])->name('movements.index');
+    Route::get('movimientos/{movement}/comprobante', [Admin\MovementController::class, 'receipt'])->name('movements.receipt');
     Route::post('movimientos/{movement}/aprobar', [Admin\MovementController::class, 'approve'])->name('movements.approve');
     Route::post('movimientos/{movement}/rechazar', [Admin\MovementController::class, 'reject'])->name('movements.reject');
+
+    Route::get('configuracion', [Admin\SettingController::class, 'edit'])->name('settings.edit');
+    Route::put('configuracion', [Admin\SettingController::class, 'update'])->name('settings.update');
 
     Route::get('transmisiones', [Admin\StreamController::class, 'index'])->name('streams.index');
     Route::post('transmisiones', [Admin\StreamController::class, 'store'])->name('streams.store');

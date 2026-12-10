@@ -34,12 +34,12 @@
       </div>
       <div class="field">
         <label for="password_confirmation">Confirmar contraseña</label>
-        <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password">
+        <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password" data-rule="match" data-match="password">
       </div>
     </div>
     <div class="settings-row" style="border-top:0">
       <div><b>Acepto términos y juego responsable</b><small>Confirmo que tengo al menos {{ $minAge }} años.</small></div>
-      <label class="switch"><input type="checkbox" name="terms" value="1" @checked(old('terms'))><span class="switch-track"></span></label>
+      <label class="switch"><input type="checkbox" name="terms" value="1" required @checked(old('terms'))><span class="switch-track"></span></label>
     </div>
     <div class="form-actions">
       <a href="{{ route('login') }}" class="button button-quiet">Ya tengo cuenta</a>

@@ -31,6 +31,17 @@ class Movement extends Model
         ];
     }
 
+    public function requiresOxxoReceipt(): bool
+    {
+        return $this->type === MovementType::Deposito
+            && strtoupper((string) $this->method) === 'OXXO';
+    }
+
+    public function oxxoTicketPath(): ?string
+    {
+        return data_get($this->metadata, 'oxxo.ticket_path');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

@@ -1,7 +1,6 @@
 @extends('layouts.admin')
 
 @section('title', 'Depósitos y retiros')
-@section('breadcrumb')Administración <span>/</span> <b>Depósitos y retiros</b>@endsection
 
 @php
     $statusClass = fn ($status) => match ($status) {
@@ -78,6 +77,13 @@
                   'Referencia' => $movement->reference ?: 'N/D',
                   'Fecha' => $movement->created_at->format('d M Y, H:i'),
               ];
+
+              if ($movement->requiresOxxoReceipt()) {
+                  $detail['CLABE OXXO'] = $movement->metadata['oxxo']['clabe'] ?? 'N/D';
+                  $detail['Titular OXXO'] = $movement->metadata['oxxo']['holder'] ?? 'N/D';
+                  $detail['Banco OXXO'] = $movement->metadata['oxxo']['bank'] ?? 'N/D';
+                  $detail['Comprobante'] = $movement->oxxoTicketPath() ? 'Recibido' : 'Pendiente';
+              }
             @endphp
             <tr>
               <td>
@@ -95,16 +101,23 @@
               <td>{{ $movement->created_at->format('d M, H:i') }}</td>
               <td>
                 @if($movement->status === \App\Enums\MovementStatus::Pendiente)
-                  <form method="POST" action="{{ route('admin.movements.approve', $movement) }}" style="display:inline">
-                    @csrf
-                    <button class="row-action approve" type="submit">Aprobar</button>
-                  </form>
+                  @if($movement->requiresOxxoReceipt() && ! $movement->oxxoTicketPath())
+                    <span class="tiny-muted">Falta comprobante</span>
+                  @else
+                    <form method="POST" action="{{ route('admin.movements.approve', $movement) }}" style="display:inline">
+                      @csrf
+                      <button class="row-action approve" type="submit">Aprobar</button>
+                    </form>
+                  @endif
                   <form method="POST" action="{{ route('admin.movements.reject', $movement) }}" style="display:inline" data-confirm="¿Rechazar este movimiento?">
                     @csrf
                     <button class="row-action reject" type="submit">Rechazar</button>
                   </form>
                 @else
                   <button class="row-action" type="button" data-movement='@json($detail)'>Detalle</button>
+                @endif
+                @if($movement->oxxoTicketPath())
+                  <a class="row-action" href="{{ route('admin.movements.receipt', $movement) }}" target="_blank" rel="noopener">Comprobante</a>
                 @endif
               </td>
             </tr>

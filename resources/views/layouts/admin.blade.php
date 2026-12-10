@@ -24,11 +24,11 @@
     <a class="nav-link {{ request()->routeIs('admin.movements.*') ? 'active' : '' }}" href="{{ route('admin.movements.index') }}"><i>⇄</i> Depósitos y retiros <b class="nav-count">{{ $pendingCount }}</b></a>
     <a class="nav-link {{ request()->routeIs('admin.streams.*', 'admin.results.*') ? 'active' : '' }}" href="{{ route('admin.streams.index') }}"><i>◉</i> Transmisiones <b class="nav-count">{{ $streamCount }}</b></a>
     <a class="nav-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}" href="{{ route('admin.users.index') }}"><i>♟</i> Usuarios <b class="nav-count">{{ $userCount }}</b></a>
+    <a class="nav-link {{ request()->routeIs('admin.settings.*') ? 'active' : '' }}" href="{{ route('admin.settings.edit') }}"><i>⚙</i> Configuración</a>
     <span class="nav-divider"></span>
     <a class="nav-link" href="{{ route('streams.index') }}"><i>↗</i> Ver plataforma</a>
   </nav>
   <div class="top-actions">
-    <div class="breadcrumb">@yield('breadcrumb', 'Administración')</div>
     <span class="profile-link" aria-label="Administrador">
       <span class="top-avatar">{{ $admin?->initials() }}</span>
       <span class="top-name">{{ $admin?->displayName() }}</span>

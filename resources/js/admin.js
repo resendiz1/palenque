@@ -16,8 +16,29 @@ if (adminForm) {
     const cancelEdit = document.getElementById('cancel-stream-edit');
     const methodField = adminForm.querySelector('input[name="_method"]');
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const codeInput = adminForm.querySelector('[name="code"]');
+    const regenerateButton = document.getElementById('regenerate-stream-code');
 
     let previewTimer = null;
+
+    const randomSuffix = (length) => {
+        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        let suffix = '';
+        for (let i = 0; i < length; i += 1) {
+            suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return suffix;
+    };
+
+    const generateStreamCode = () => {
+        const now = new Date();
+        const date = [
+            now.getFullYear(),
+            String(now.getMonth() + 1).padStart(2, '0'),
+            String(now.getDate()).padStart(2, '0'),
+        ].join('');
+        return `${date}-${randomSuffix(3)}`;
+    };
 
     const openDialog = () => {
         if (!streamDialog) return;
@@ -61,6 +82,8 @@ if (adminForm) {
         if (formTitle) formTitle.textContent = 'Nueva transmisión';
         if (saveLabel) saveLabel.textContent = 'Guardar transmisión';
         if (cancelEdit) cancelEdit.hidden = true;
+        if (regenerateButton) regenerateButton.hidden = false;
+        if (codeInput) codeInput.value = generateStreamCode();
         renderModalEmbed('');
         clearError();
     };
@@ -118,6 +141,10 @@ if (adminForm) {
         openDialog();
     });
 
+    regenerateButton?.addEventListener('click', () => {
+        if (codeInput) codeInput.value = generateStreamCode();
+    });
+
     adminForm.addEventListener('reset', resetUi);
 
     cancelEdit?.addEventListener('click', clearForm);
@@ -137,6 +164,7 @@ if (adminForm) {
             if (formTitle) formTitle.textContent = `Editar ${stream.code || ''}`;
             if (saveLabel) saveLabel.textContent = 'Guardar cambios';
             if (cancelEdit) cancelEdit.hidden = false;
+            if (regenerateButton) regenerateButton.hidden = true;
 
             adminForm.querySelector('[name="code"]').value = stream.code || '';
             adminForm.querySelector('[name="title"]').value = stream.title || '';

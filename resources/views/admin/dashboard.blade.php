@@ -1,7 +1,6 @@
 @extends('layouts.admin')
 
 @section('title', 'Administración')
-@section('breadcrumb')Administración <span>/</span> <b>Resumen operativo</b>@endsection
 
 @php
     $statusClass = fn ($status) => match ($status) {

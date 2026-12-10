@@ -7,7 +7,9 @@ use App\Enums\MovementType;
 use App\Models\Admin;
 use App\Models\Movement;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class MovementService
@@ -30,6 +32,31 @@ class MovementService
             'reference' => 'Depósito vía '.$method,
             'metadata' => $metadata,
         ]);
+    }
+
+    public function attachDepositReceipt(Movement $movement, UploadedFile $file): void
+    {
+        if (! $movement->requiresOxxoReceipt()) {
+            throw ValidationException::withMessages(['ticket' => 'Este movimiento no admite comprobante OXXO.']);
+        }
+
+        $disk = Storage::disk('local');
+        $previous = $movement->oxxoTicketPath();
+        $path = $disk->putFile('receipts/'.$movement->user_id, $file);
+
+        if ($previous !== null && $previous !== $path && $disk->exists($previous)) {
+            $disk->delete($previous);
+        }
+
+        $metadata = $movement->metadata ?? [];
+        $metadata['oxxo'] = array_merge($metadata['oxxo'] ?? [], [
+            'ticket_path' => $path,
+            'ticket_name' => $file->getClientOriginalName(),
+            'ticket_mime' => $file->getClientMimeType(),
+            'uploaded_at' => now()->toIso8601String(),
+        ]);
+
+        $movement->update(['metadata' => $metadata]);
     }
 
     /**
@@ -62,6 +89,10 @@ class MovementService
 
         DB::transaction(function () use ($movement, $admin) {
             $movement = Movement::query()->whereKey($movement->id)->lockForUpdate()->first();
+
+            if ($movement->requiresOxxoReceipt() && blank($movement->oxxoTicketPath())) {
+                throw ValidationException::withMessages(['movement' => 'No se puede aprobar un depósito OXXO sin comprobante.']);
+            }
 
             if ($movement->type === MovementType::Retiro) {
                 $this->wallet->removeHeld($movement->user, (float) $movement->amount);

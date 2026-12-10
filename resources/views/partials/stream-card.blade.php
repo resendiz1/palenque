@@ -4,7 +4,7 @@
     $redOffers = $stream->pendingOffersCount('rojo');
     $greenOffers = $stream->pendingOffersCount('verde');
 @endphp
-<article class="match-card compact-match {{ $isUpcoming ? 'upcoming' : '' }}">
+<a class="match-card compact-match {{ $isUpcoming ? 'upcoming' : '' }}" href="{{ route('streams.show', $stream) }}">
   <div class="compact-thumb {{ $isUpcoming ? 'upcoming-thumb' : '' }}">
     @if($isLive)
       <span class="live-pill"><i></i> EN VIVO</span>

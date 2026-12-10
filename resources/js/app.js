@@ -1,3 +1,5 @@
+import { initAjaxForms } from './forms';
+
 const money = (value) =>
     '$' +
     Number(value || 0).toLocaleString('en-US', {
@@ -98,6 +100,13 @@ document.querySelectorAll('form').forEach((form) => {
             form.querySelectorAll('[data-method-fields]').forEach((group) => {
                 group.hidden = group.dataset.methodFields !== option.dataset.method;
             });
+
+            const submit = form.querySelector('button[type="submit"]');
+            const oxxoBlocked = form.dataset.oxxoReady === '0' && option.dataset.method === 'oxxo';
+            if (submit) {
+                submit.disabled = oxxoBlocked;
+                submit.title = oxxoBlocked ? 'Configura la cuenta OXXO para habilitar este método.' : '';
+            }
         });
     });
 });
@@ -124,16 +133,61 @@ document.querySelectorAll('.choose-side').forEach((group) => {
     });
 });
 
-// Confirmación simple para acciones destructivas
-document.querySelectorAll('form[data-confirm]').forEach((form) => {
-    form.addEventListener('submit', (event) => {
-        if (!window.confirm(form.dataset.confirm)) {
-            event.preventDefault();
+// Formato de tarjeta y vencimiento
+document.querySelectorAll('form').forEach((form) => {
+    const cardInput = form.querySelector('input[name="card_number"]');
+    if (cardInput) {
+        cardInput.addEventListener('input', () => {
+            const digits = cardInput.value.replace(/\D/g, '').slice(0, 19);
+            cardInput.value = digits.replace(/(.{4})/g, '$1 ').trim();
+        });
+    }
+
+    const expiryInput = form.querySelector('input[name="card_expiry"]');
+    if (expiryInput) {
+        expiryInput.addEventListener('input', () => {
+            const digits = expiryInput.value.replace(/\D/g, '').slice(0, 4);
+            expiryInput.value = digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+        });
+    }
+});
+
+// Vista previa del comprobante OXXO
+document.querySelectorAll('[data-receipt-input]').forEach((input) => {
+    input.addEventListener('change', () => {
+        const preview = input.closest('form')?.querySelector('[data-receipt-preview]');
+        if (!preview) return;
+
+        preview.replaceChildren();
+        const file = input.files?.[0];
+
+        if (!file) {
+            preview.hidden = true;
+            return;
+        }
+
+        preview.hidden = false;
+
+        if (file.type.startsWith('image/')) {
+            const image = document.createElement('img');
+            image.src = URL.createObjectURL(file);
+            image.alt = 'Vista previa del comprobante';
+            image.addEventListener('load', () => URL.revokeObjectURL(image.src));
+            preview.append(image);
+        } else {
+            const label = document.createElement('span');
+            label.textContent = `PDF listo para enviar: ${file.name}`;
+            preview.append(label);
         }
     });
 });
+
+// Confirmación simple para acciones destructivas
+// (gestionada ahora dentro de initAjaxForms)
 
 // Auto-ocultar el aviso superior
 document.querySelectorAll('.toast[data-auto-hide]').forEach((toast) => {
     setTimeout(() => toast.classList.remove('show'), 4200);
 });
+
+initAjaxForms();

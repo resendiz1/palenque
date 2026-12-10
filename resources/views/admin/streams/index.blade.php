@@ -1,7 +1,6 @@
 @extends('layouts.admin')
 
 @section('title', 'Transmisiones')
-@section('breadcrumb')Administración <span>/</span> <b>Transmisiones</b>@endsection
 
 @php
     $streamBadge = fn ($status) => match ($status) {
@@ -167,10 +166,16 @@
     </div>
 
     <div class="form-grid">
-      <div class="field"><label for="stream-code">Código</label><input id="stream-code" name="code" type="text" value="{{ old('code') }}" placeholder="#0051" maxlength="12" required></div>
+      <div class="field">
+        <label for="stream-code">Código</label>
+        <div class="field-row">
+          <input id="stream-code" name="code" type="text" value="{{ old('code') }}" placeholder="20261209-A7B" maxlength="12" required readonly>
+          <button class="row-action" type="button" id="regenerate-stream-code">Regenerar</button>
+        </div>
+      </div>
       <div class="field"><label for="stream-title">Título</label><input id="stream-title" name="title" type="text" value="{{ old('title') }}" placeholder="Enfrentamiento 04" required></div>
-      <div class="field"><label for="stream-red">Lado Rojo</label><input id="stream-red" name="red_participant" type="text" value="{{ old('red_participant') }}" placeholder="Arturo Demo"></div>
-      <div class="field"><label for="stream-green">Lado Verde</label><input id="stream-green" name="green_participant" type="text" value="{{ old('green_participant') }}" placeholder="Jason L."></div>
+      <div class="field"><label for="stream-red">Lado Rojo</label><input id="stream-red" name="red_participant" type="text" value="{{ old('red_participant') }}" placeholder="Lado derecho"></div>
+      <div class="field"><label for="stream-green">Lado Verde</label><input id="stream-green" name="green_participant" type="text" value="{{ old('green_participant') }}" placeholder="Lado izquierdo"></div>
       <div class="field"><label for="stream-start">Inicio</label><input id="stream-start" name="start_at" type="datetime-local" value="{{ old('start_at') }}"></div>
       <div class="field"><label for="stream-state">Estado</label>
         <select id="stream-state" name="status">

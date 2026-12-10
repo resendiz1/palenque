@@ -9,7 +9,9 @@ use App\Models\Movement;
 use App\Services\MovementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MovementController extends Controller
 {
@@ -66,5 +68,14 @@ class MovementController extends Controller
         $this->movements->reject($movement, $request->user('admin'));
 
         return back()->with('status', 'Movimiento rechazado.');
+    }
+
+    public function receipt(Movement $movement): StreamedResponse
+    {
+        $path = $movement->oxxoTicketPath();
+
+        abort_unless($path !== null && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path);
     }
 }

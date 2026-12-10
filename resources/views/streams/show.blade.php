@@ -8,7 +8,7 @@
     $accepts = $stream->acceptsOffers();
     $redOffers = $stream->pendingOffersCount('rojo');
     $greenOffers = $stream->pendingOffersCount('verde');
-    $embedUrl = $stream->embedUrl();
+    $embedUrl = $stream->embedUrl(autoplay: true);
 @endphp
 
 @section('content')
@@ -30,9 +30,9 @@
 
   <div class="room-grid">
     <section class="room-main">
-      <div class="video-large" style="padding:0;overflow:hidden">
+      <div class="video-large {{ $embedUrl ? 'video-embed' : '' }}">
         @if($embedUrl)
-          <iframe src="{{ $embedUrl }}" title="Transmisión {{ $stream->code }}" style="border:0;width:100%;height:100%" allowfullscreen="true" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+          <iframe src="{{ $embedUrl }}" title="Transmisión {{ $stream->code }}" allowfullscreen="true" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin"></iframe>
         @else
           <div class="video-play">▶</div>
           <b>TRANSMISIÓN</b>

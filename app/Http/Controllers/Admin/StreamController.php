@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class StreamController extends Controller
@@ -38,7 +39,7 @@ class StreamController extends Controller
         $parsed = $this->resolveEmbed($request, $data['embed'] ?? null);
 
         if (! $parsed['ok']) {
-            return back()->withInput()->withErrors(['embed' => $parsed['reason']]);
+            throw ValidationException::withMessages(['embed' => $parsed['reason']]);
         }
 
         Stream::query()->create([
@@ -66,7 +67,7 @@ class StreamController extends Controller
         $parsed = $this->resolveEmbed($request, $data['embed'] ?? null);
 
         if (! $parsed['ok']) {
-            return back()->withInput()->withErrors(['embed' => $parsed['reason']]);
+            throw ValidationException::withMessages(['embed' => $parsed['reason']]);
         }
 
         $stream->update([
@@ -89,7 +90,7 @@ class StreamController extends Controller
     public function publish(Stream $stream): RedirectResponse
     {
         if (! $stream->embedUrl()) {
-            return back()->withErrors(['embed' => 'Configura un embed válido antes de publicar.']);
+            throw ValidationException::withMessages(['embed' => 'Configura un embed válido antes de publicar.']);
         }
 
         $stream->update([
