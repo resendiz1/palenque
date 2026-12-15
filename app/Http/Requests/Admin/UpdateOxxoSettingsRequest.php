@@ -31,9 +31,9 @@ class UpdateOxxoSettingsRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'oxxo_clabe.required' => 'Captura la CLABE que recibirá los depósitos OXXO.',
-            'oxxo_holder.required' => 'Indica el titular de la cuenta OXXO.',
-            'oxxo_bank.required' => 'Indica el banco de la cuenta OXXO.',
+            'oxxo_clabe.required' => 'Captura la CLABE que recibirá los depósitos.',
+            'oxxo_holder.required' => 'Indica el titular de la cuenta de depósitos.',
+            'oxxo_bank.required' => 'Indica el banco de la cuenta de depósitos.',
         ];
     }
 }

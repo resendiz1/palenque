@@ -56,6 +56,7 @@ Route::middleware(['participant', 'auth'])->group(function () {
 
     Route::get('cuenta', [AccountController::class, 'index'])->name('account.index');
     Route::post('cuenta/deposito', [AccountController::class, 'deposit'])->name('account.deposit');
+    Route::get('cuenta/deposito/{movement}/ficha', [AccountController::class, 'depositTicket'])->name('account.deposit.ticket');
     Route::post('cuenta/deposito/{movement}/comprobante', [AccountController::class, 'uploadReceipt'])->name('account.deposit.receipt');
     Route::post('cuenta/retiro', [AccountController::class, 'withdraw'])->name('account.withdraw');
 });
@@ -63,6 +64,7 @@ Route::middleware(['participant', 'auth'])->group(function () {
 Route::middleware('auth:web,admin')->group(function () {
     Route::get('transmisiones', [StreamController::class, 'index'])->name('streams.index');
     Route::get('sala/{stream}', [StreamController::class, 'show'])->name('streams.show');
+    Route::get('sala/{stream}/comentarios', [CommentController::class, 'index'])->name('comments.index');
 });
 
 Route::middleware('auth')->group(function () {
@@ -99,9 +101,12 @@ Route::prefix('admin')->name('admin.')->middleware('auth:admin')->group(function
     Route::post('transmisiones/{stream}/publicar', [Admin\StreamController::class, 'publish'])->name('streams.publish');
     Route::post('transmisiones/{stream}/cerrar', [Admin\StreamController::class, 'closeOffers'])->name('streams.close');
     Route::delete('transmisiones/{stream}', [Admin\StreamController::class, 'destroy'])->name('streams.destroy');
+    Route::get('transmisiones/{stream}/confirmar', [Admin\ResultController::class, 'confirm'])->name('results.confirm');
     Route::post('transmisiones/{stream}/resultado', [Admin\ResultController::class, 'store'])->name('results.store');
 
     Route::get('usuarios', [Admin\UserController::class, 'index'])->name('users.index');
+    Route::get('usuarios/{user}/apuestas', [Admin\UserController::class, 'bets'])->name('users.bets');
+    Route::get('usuarios/{user}/movimientos', [Admin\UserController::class, 'money'])->name('users.movements');
     Route::get('usuarios/{user}', [Admin\UserController::class, 'show'])->name('users.show');
     Route::post('usuarios/{user}/verificar/{field}', [Admin\UserController::class, 'verify'])
         ->whereIn('field', ['email', 'phone', 'identity'])

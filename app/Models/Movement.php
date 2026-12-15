@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 #[Fillable([
     'user_id', 'type', 'amount', 'method', 'status', 'reference', 'balance_after',
@@ -34,12 +35,73 @@ class Movement extends Model
     public function requiresOxxoReceipt(): bool
     {
         return $this->type === MovementType::Deposito
-            && strtoupper((string) $this->method) === 'OXXO';
+            && in_array(strtoupper((string) $this->method), ['OXXO', 'DEPOSITO'], true);
+    }
+
+    public function methodLabel(): ?string
+    {
+        $method = strtoupper((string) $this->method);
+
+        if (in_array($method, ['OXXO', 'DEPOSITO'], true)) {
+            return 'Depósito';
+        }
+
+        return match ($method) {
+            'TARJETA' => 'Tarjeta',
+            'BANCO' => 'Cuenta bancaria',
+            default => $this->method ?: null,
+        };
     }
 
     public function oxxoTicketPath(): ?string
     {
         return data_get($this->metadata, 'oxxo.ticket_path');
+    }
+
+    public function hasOxxoTicket(): bool
+    {
+        $path = $this->oxxoTicketPath();
+
+        return $path !== null && Storage::disk('local')->exists($path);
+    }
+
+    public function oxxoTicketName(): ?string
+    {
+        return data_get($this->metadata, 'oxxo.ticket_name');
+    }
+
+    public function oxxoTicketIsImage(): bool
+    {
+        if (! $this->hasOxxoTicket()) {
+            return false;
+        }
+
+        $mime = (string) data_get($this->metadata, 'oxxo.ticket_mime');
+
+        if (str_starts_with($mime, 'image/')) {
+            return true;
+        }
+
+        $extension = strtolower(pathinfo((string) ($this->oxxoTicketName() ?? $this->oxxoTicketPath()), PATHINFO_EXTENSION));
+
+        return in_array($extension, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
+    }
+
+    public function oxxoTicketIsPdf(): bool
+    {
+        if (! $this->hasOxxoTicket()) {
+            return false;
+        }
+
+        $mime = (string) data_get($this->metadata, 'oxxo.ticket_mime');
+
+        if ($mime === 'application/pdf') {
+            return true;
+        }
+
+        $extension = strtolower(pathinfo((string) ($this->oxxoTicketName() ?? $this->oxxoTicketPath()), PATHINFO_EXTENSION));
+
+        return $extension === 'pdf';
     }
 
     public function user(): BelongsTo

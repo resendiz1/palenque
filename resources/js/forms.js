@@ -125,9 +125,7 @@ const customRuleMessage = (field, form) => {
     const rules = (field.dataset.rule || '').split(/\s+/).filter(Boolean);
     for (const rule of rules) {
         let message = null;
-        if (rule === 'card_number') message = validateCardNumber(value);
-        else if (rule === 'card_expiry') message = validateCardExpiry(value);
-        else if (rule === 'clabe') message = validateClabe(value);
+        if (rule === 'clabe') message = validateClabe(value);
         else if (rule === 'match') message = validateMatch(field, form);
         else if (rule === 'file') message = validateFile(field);
         if (message) return message;
@@ -139,6 +137,8 @@ const collectErrors = (form) => {
     const errors = {};
     form.querySelectorAll('input, select, textarea').forEach((field) => {
         if (!field.name || field.disabled || field.type === 'hidden') return;
+        const methodGroup = field.closest('[data-method-fields]');
+        if (methodGroup && methodGroup.hidden) return;
         if (!field.validity.valid) {
             errors[field.name] = validityMessage(field);
             return;
@@ -271,6 +271,22 @@ const submitHandler = (form) => async (event) => {
     const previousDisabled = button ? button.disabled : false;
     if (button) button.disabled = true;
 
+    const wantsPopup = form.dataset.openPopup !== undefined;
+    let popup = null;
+    if (wantsPopup) {
+        const width = 900;
+        const height = 720;
+        const left = Math.max(0, Math.round((window.screen.width - width) / 2));
+        const top = Math.max(0, Math.round((window.screen.height - height) / 2));
+        const features = `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
+        popup = window.open('about:blank', 'palenque-ficha-deposito', features);
+    }
+
+    const closePopup = () => {
+        if (popup && !popup.closed) popup.close();
+        popup = null;
+    };
+
     try {
         const token =
             form.querySelector('input[name="_token"]')?.value || csrfMeta();
@@ -287,6 +303,7 @@ const submitHandler = (form) => async (event) => {
         });
 
         if (response.status === 422) {
+            closePopup();
             let payload = null;
             try {
                 payload = await response.json();
@@ -303,9 +320,52 @@ const submitHandler = (form) => async (event) => {
             return;
         }
 
+        // Algunos flujos (p. ej. ficha de depósito) responden JSON con una URL a abrir.
+        const contentType = response.headers.get('content-type') || '';
+        if (response.ok && contentType.includes('application/json')) {
+            let payload = null;
+            try {
+                payload = await response.json();
+            } catch {
+                payload = null;
+            }
+            const target = payload?.open || payload?.redirect;
+            if (target) {
+                if (payload.open && wantsPopup) {
+                    const width = 900;
+                    const height = 720;
+                    const left = Math.max(0, Math.round((window.screen.width - width) / 2));
+                    const top = Math.max(0, Math.round((window.screen.height - height) / 2));
+                    const features = `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
+                    if (popup && !popup.closed) {
+                        popup.location.replace(target);
+                        popup.focus();
+                    } else {
+                        const opened = window.open(target, 'palenque-ficha-deposito', features);
+                        if (!opened) {
+                            closePopup();
+                            showBanner(form, ['Permite las ventanas emergentes para abrir la ficha de depósito.']);
+                            if (button) button.disabled = previousDisabled;
+                            return;
+                        }
+                    }
+                    if (payload.reload) {
+                        window.location.reload();
+                    } else {
+                        if (button) button.disabled = previousDisabled;
+                    }
+                    return;
+                }
+                closePopup();
+                window.location.assign(target);
+                return;
+            }
+        }
+
         // Una redirección (302) llega como respuesta opaca al no seguirla.
         // Recargamos para que el navegador consuma el flash y muestre el toast.
         if (response.type === 'opaqueredirect' || response.status === 0 || response.ok) {
+            closePopup();
             const target = form.dataset.successUrl;
             if (target) {
                 window.location.assign(target);
@@ -315,6 +375,7 @@ const submitHandler = (form) => async (event) => {
             return;
         }
 
+        closePopup();
         showBanner(form, [
             response.status === 419
                 ? 'Tu sesión expiró. Recarga la página e intenta de nuevo.'
@@ -322,6 +383,7 @@ const submitHandler = (form) => async (event) => {
         ]);
         if (button) button.disabled = previousDisabled;
     } catch {
+        closePopup();
         showBanner(form, ['No se pudo conectar. Revisa tu conexión e intenta de nuevo.']);
         if (button) button.disabled = previousDisabled;
     }
@@ -333,5 +395,8 @@ export const initAjaxForms = () => {
         form.dataset.ajaxBound = '1';
         form.setAttribute('novalidate', 'novalidate');
         form.addEventListener('submit', submitHandler(form));
+        form.querySelectorAll('[data-methods] .method-option').forEach((option) => {
+            option.addEventListener('click', () => clearErrors(form));
+        });
     });
 };

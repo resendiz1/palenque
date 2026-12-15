@@ -12,7 +12,7 @@
 @php
     $admin = auth('admin')->user();
     $pendingCount = \App\Models\Movement::query()->where('status', \App\Enums\MovementStatus::Pendiente)->count();
-    $streamCount = \App\Models\Stream::query()->whereIn('status', [\App\Enums\StreamStatus::EnVivo, \App\Enums\StreamStatus::Programada])->count();
+    $streamCount = \App\Models\Stream::query()->whereIn('status', [\App\Enums\StreamStatus::ApuestasAbiertas, \App\Enums\StreamStatus::ConfirmandoGanador, \App\Enums\StreamStatus::Programada])->count();
     $userCount = \App\Models\User::query()->count();
 @endphp
 <div class="shell">

@@ -31,7 +31,7 @@ class BetController extends Controller
 
         $message = $bet->status === BetStatus::Emparejada
             ? 'Tu oferta se publicó y ya se emparejó con una contraparte.'
-            : 'Tu oferta se publicó. El importe quedó retenido hasta encontrar contraparte.';
+            : 'Tu oferta se publicó. Las fichas quedaron retenidas hasta encontrar contraparte.';
 
         return redirect()->route('streams.show', $stream)->with('status', $message);
     }
@@ -41,7 +41,7 @@ class BetController extends Controller
         $this->bets->cover($request->user(), $bet);
 
         return redirect()->route('streams.show', $bet->stream_id)
-            ->with('status', 'Cubriste la oferta por el mismo importe. La apuesta quedó emparejada.');
+            ->with('status', 'Cubriste la oferta por las mismas fichas. La participación quedó emparejada.');
     }
 
     public function cancel(Request $request, Bet $bet): RedirectResponse

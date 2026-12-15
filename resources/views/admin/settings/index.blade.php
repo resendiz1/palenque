@@ -8,7 +8,7 @@
     <div>
       <div class="eyebrow"><span class="pulse"></span> DATOS DE COBRO</div>
       <h1>Configuración</h1>
-      <p>Administra la cuenta que se muestra a los participantes para los depósitos vía OXXO.</p>
+      <p>Administra la cuenta que se muestra a los participantes para los depósitos.</p>
     </div>
     <div class="welcome-actions">
       <a class="button button-quiet" href="{{ route('admin.movements.index') }}">← Ver movimientos</a>
@@ -17,7 +17,7 @@
 
   <section class="panel">
     <div class="panel-heading">
-      <div><h3>Cuenta OXXO</h3><p>Estos datos aparecen en la ficha de depósito de cada participante.</p></div>
+      <div><h3>Cuenta para depósitos</h3><p>Estos datos aparecen en la ficha de depósito de cada participante.</p></div>
       @if(filled($oxxoClabe) && filled($oxxoHolder) && filled($oxxoBank))
         <span class="status-open">Configurada</span>
       @else
@@ -43,9 +43,9 @@
         </div>
       </div>
       <div class="form-actions">
-        <button class="button button-primary" type="submit">Guardar datos OXXO</button>
+        <button class="button button-primary" type="submit">Guardar datos de depósito</button>
       </div>
-      <small class="form-note">Los depósitos OXXO no podrán solicitarse hasta que estos datos estén completos. No se genera código de barras oficial sin pasarela de pagos.</small>
+      <small class="form-note">Los depósitos no podrán solicitarse hasta que estos datos estén completos. No se genera código de barras oficial sin pasarela de pagos.</small>
     </form>
   </section>
 </div>

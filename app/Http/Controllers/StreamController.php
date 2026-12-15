@@ -16,16 +16,19 @@ class StreamController extends Controller
         $filter = $request->string('status')->toString() ?: 'todas';
 
         $streams = Stream::query()
-            ->when($filter !== 'todas' && $filter !== '', function ($query) use ($filter) {
+            ->when($filter === 'en_vivo', function ($query) {
+                $query->whereIn('status', [StreamStatus::ApuestasAbiertas, StreamStatus::ConfirmandoGanador]);
+            })
+            ->when($filter !== 'todas' && $filter !== '' && $filter !== 'en_vivo', function ($query) use ($filter) {
                 $query->where('status', $filter);
             })
-            ->orderByRaw("CASE status WHEN 'en_vivo' THEN 0 WHEN 'programada' THEN 1 ELSE 2 END")
+            ->orderByRaw("CASE status WHEN 'apuestas_abiertas' THEN 0 WHEN 'confirmando_ganador' THEN 1 WHEN 'programada' THEN 2 ELSE 3 END")
             ->orderByDesc('start_at')
             ->get();
 
         $counts = [
             'todas' => Stream::query()->count(),
-            'en_vivo' => Stream::query()->where('status', StreamStatus::EnVivo)->count(),
+            'en_vivo' => Stream::query()->whereIn('status', [StreamStatus::ApuestasAbiertas, StreamStatus::ConfirmandoGanador])->count(),
             'programada' => Stream::query()->where('status', StreamStatus::Programada)->count(),
             'finalizada' => Stream::query()->where('status', StreamStatus::Finalizada)->count(),
         ];

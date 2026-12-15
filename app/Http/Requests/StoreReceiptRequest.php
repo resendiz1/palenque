@@ -28,7 +28,7 @@ class StoreReceiptRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'ticket.required' => 'Adjunta la foto o PDF de tu comprobante OXXO.',
+            'ticket.required' => 'Adjunta la foto o PDF de tu comprobante de depósito.',
             'ticket.mimes' => 'El comprobante debe ser una imagen JPG/PNG o un PDF.',
             'ticket.max' => 'El comprobante no debe superar los 5 MB.',
         ];

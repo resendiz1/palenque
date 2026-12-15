@@ -17,8 +17,8 @@
   <section class="welcome admin-welcome">
     <div>
       <div class="eyebrow"><span class="pulse"></span> REVISIÓN DE MOVIMIENTOS</div>
-      <h1>Depósitos y retiros</h1>
-      <p>Consulta, aprueba o rechaza las solicitudes de dinero de los participantes.</p>
+      <h1>Depósitos, retiros y premios</h1>
+      <p>Consulta, aprueba o rechaza las solicitudes de dinero y los pagos de premios de los participantes.</p>
     </div>
     <div class="welcome-actions">
       <a class="button button-quiet" href="{{ route('admin.dashboard') }}">← Volver al resumen</a>
@@ -32,7 +32,7 @@
 
   <section class="panel movements-panel">
     <div class="panel-heading">
-      <div><h3>Bandeja de movimientos</h3><p>Depósitos y retiros enviados por los usuarios.</p></div>
+      <div><h3>Bandeja de movimientos</h3><p>Depósitos, retiros y premios enviados por los usuarios.</p></div>
       <span class="tiny-muted">{{ $movements->total() }} registros</span>
     </div>
 
@@ -63,7 +63,7 @@
 
     <div class="table-wrap">
       <table class="admin-table">
-        <thead><tr><th>USUARIO</th><th>MOVIMIENTO</th><th>MONTO</th><th>MÉTODO</th><th>ESTADO</th><th>FECHA</th><th>ACCIONES</th></tr></thead>
+        <thead><tr><th>USUARIO</th><th>MOVIMIENTO</th><th>MONTO</th><th>MÉTODO</th><th>ESTADO</th><th>COMPROBANTE</th><th>FECHA</th><th>ACCIONES</th></tr></thead>
         <tbody>
           @forelse($movements as $movement)
             @php
@@ -79,9 +79,9 @@
               ];
 
               if ($movement->requiresOxxoReceipt()) {
-                  $detail['CLABE OXXO'] = $movement->metadata['oxxo']['clabe'] ?? 'N/D';
-                  $detail['Titular OXXO'] = $movement->metadata['oxxo']['holder'] ?? 'N/D';
-                  $detail['Banco OXXO'] = $movement->metadata['oxxo']['bank'] ?? 'N/D';
+                  $detail['CLABE de depósito'] = $movement->metadata['oxxo']['clabe'] ?? 'N/D';
+                  $detail['Titular de depósito'] = $movement->metadata['oxxo']['holder'] ?? 'N/D';
+                  $detail['Banco de depósito'] = $movement->metadata['oxxo']['bank'] ?? 'N/D';
                   $detail['Comprobante'] = $movement->oxxoTicketPath() ? 'Recibido' : 'Pendiente';
               }
             @endphp
@@ -96,12 +96,15 @@
               </td>
               <td><b>{{ $movement->type->label() }}</b><small>{{ $movement->reference ?: 'Operación' }}</small></td>
               <td class="{{ $movement->type->isCredit() ? 'good' : 'negative' }}">{{ $movement->type->isCredit() ? '+' : '−' }}${{ number_format((float) $movement->amount, 2) }}</td>
-              <td>{{ $movement->method ?: '—' }}</td>
+              <td>{{ $movement->methodLabel() ?: '—' }}</td>
               <td><span class="{{ $statusClass($movement->status) }}">{{ $movement->status->label() }}</span></td>
+              <td>
+                @include('admin.partials.receipt-cell', ['movement' => $movement])
+              </td>
               <td>{{ $movement->created_at->format('d M, H:i') }}</td>
               <td>
                 @if($movement->status === \App\Enums\MovementStatus::Pendiente)
-                  @if($movement->requiresOxxoReceipt() && ! $movement->oxxoTicketPath())
+                  @if($movement->requiresOxxoReceipt() && ! $movement->hasOxxoTicket())
                     <span class="tiny-muted">Falta comprobante</span>
                   @else
                     <form method="POST" action="{{ route('admin.movements.approve', $movement) }}" style="display:inline">
@@ -116,13 +119,10 @@
                 @else
                   <button class="row-action" type="button" data-movement='@json($detail)'>Detalle</button>
                 @endif
-                @if($movement->oxxoTicketPath())
-                  <a class="row-action" href="{{ route('admin.movements.receipt', $movement) }}" target="_blank" rel="noopener">Comprobante</a>
-                @endif
               </td>
             </tr>
           @empty
-            <tr><td colspan="7"><p class="form-note">Sin movimientos para este filtro.</p></td></tr>
+            <tr><td colspan="8"><p class="form-note">Sin movimientos para este filtro.</p></td></tr>
           @endforelse
         </tbody>
       </table>
@@ -138,4 +138,6 @@
   <dl class="detail-list" id="movement-detail"></dl>
   <div class="form-actions"><button class="button button-outline" type="button" data-close-admin>Cerrar</button></div>
 </dialog>
+
+@include('admin.partials.receipt-dialog')
 @endsection

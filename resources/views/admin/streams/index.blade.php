@@ -4,7 +4,8 @@
 
 @php
     $streamBadge = fn ($status) => match ($status) {
-        \App\Enums\StreamStatus::EnVivo => 'status-open',
+        \App\Enums\StreamStatus::ApuestasAbiertas => 'status-open',
+        \App\Enums\StreamStatus::ConfirmandoGanador => 'status-review',
         \App\Enums\StreamStatus::Programada => 'status-soon',
         default => 'status-done',
     };
@@ -67,31 +68,57 @@
             <a class="button button-quiet" href="{{ $selectedStream->source_href }}" target="_blank" rel="noopener">↗ Abrir {{ $selectedStream->platform?->label() ?? 'transmisión' }}</a>
           @endif
           <button class="button button-quiet" type="button" data-edit-stream="{{ json_encode($selectedEdit) }}">✎ Editar</button>
-          @if($selectedStream->status !== \App\Enums\StreamStatus::EnVivo)
+          @if($selectedStream->status === \App\Enums\StreamStatus::Programada)
             <form method="POST" action="{{ route('admin.streams.publish', $selectedStream) }}" style="display:contents">
               @csrf
               <button class="button button-primary" type="submit">● Publicar</button>
             </form>
           @endif
-          @if($selectedStream->offers_open)
-            <form method="POST" action="{{ route('admin.streams.close', $selectedStream) }}" style="display:contents">
+          @if($selectedStream->acceptsOffers())
+            <form method="POST" action="{{ route('admin.streams.close', $selectedStream) }}" style="display:contents" data-confirm="¿Cerrar las participaciones de esta transmisión?">
               @csrf
-              <button class="button button-outline" type="submit">⊘ Cerrar apuestas</button>
+              <button class="button button-outline" type="submit">⊘ Cerrar participaciones</button>
             </form>
           @endif
+          @if($selectedStream->isConfirmingWinner())
+            <a class="button button-primary" href="{{ route('admin.results.confirm', ['stream' => $selectedStream, 'result' => 'rojo']) }}">✓ Confirmar ganador</a>
+          @endif
         </div>
-        @if($selectedStream->status !== \App\Enums\StreamStatus::Finalizada)
-          <form method="POST" action="{{ route('admin.results.store', $selectedStream) }}" data-confirm="¿Registrar resultado y liquidar apuestas?" style="margin-top:12px;display:grid;gap:7px">
-            @csrf
-            <label class="field"><span style="font-size:12px;font-weight:700">Resultado</span>
-              <select name="result" style="width:100%;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:7px;padding:9px 11px">
-                @foreach(\App\Enums\StreamResult::cases() as $result)
-                  <option value="{{ $result->value }}">{{ $result->label() }}</option>
+
+        @if($selectedStream->isConfirmingWinner())
+          <p class="form-note" style="text-align:left;margin-top:10px">Las participaciones están cerradas. Revisa la vista previa de ganadores, comisión y premios antes de publicar el resultado.</p>
+        @endif
+
+        @if($selectedStream->isFinished() && $selectedStream->result)
+          <p class="form-note" style="text-align:left;margin-top:10px">Resultado publicado: <b style="color:var(--text)">{{ $selectedStream->result->label() }}</b>. Los premios quedan sujetos a aprobación en la bandeja de movimientos.</p>
+        @endif
+
+        @if($prizeMovements->isNotEmpty())
+          <div class="panel-heading" style="margin:16px 0 6px"><div><h3>Pagos de premios pendientes</h3><p>Aprueba para acreditar el premio o rechaza para devolver la participación retenida.</p></div><span class="tiny-muted">{{ $prizeMovements->count() }} por revisar</span></div>
+          <div class="table-wrap">
+            <table class="admin-table">
+              <thead><tr><th>GANADOR</th><th>MONTO</th><th>REFERENCIA</th><th>ACCIONES</th></tr></thead>
+              <tbody>
+                @foreach($prizeMovements as $movement)
+                  <tr>
+                    <td><b>{{ $movement->user?->displayName() ?? 'Usuario' }}</b><small>{{ $movement->user?->email }}</small></td>
+                    <td class="good">+${{ number_format((float) $movement->amount, 2) }}</td>
+                    <td><small>{{ $movement->reference ?: 'Premio' }}</small></td>
+                    <td>
+                      <form method="POST" action="{{ route('admin.movements.approve', $movement) }}" style="display:inline">
+                        @csrf
+                        <button class="row-action approve" type="submit">Aprobar</button>
+                      </form>
+                      <form method="POST" action="{{ route('admin.movements.reject', $movement) }}" style="display:inline" data-confirm="¿Rechazar este premio y devolver la participación retenida?">
+                        @csrf
+                        <button class="row-action reject" type="submit">Rechazar</button>
+                      </form>
+                    </td>
+                  </tr>
                 @endforeach
-              </select>
-            </label>
-            <button class="button button-outline" type="submit">✓ Registrar resultado</button>
-          </form>
+              </tbody>
+            </table>
+          </div>
         @endif
       @endif
     </section>
@@ -119,7 +146,7 @@
             <div class="stream-row">
               <a href="{{ route('admin.streams.index', array_merge($currentQuery, ['stream' => $stream->id])) }}" style="min-width:0">
                 <b style="display:block;font-size:12px">{{ $stream->code }} · {{ $stream->title }}</b>
-                <small style="color:var(--muted);font-size:11px">{{ $stream->status->label() }} · {{ $stream->offers_open ? 'Apuestas abiertas' : 'Cerradas' }}</small>
+                <small style="color:var(--muted);font-size:11px">{{ $stream->status->label() }} · {{ match ($stream->status) { \App\Enums\StreamStatus::ApuestasAbiertas => 'Participaciones abiertas', \App\Enums\StreamStatus::ConfirmandoGanador => 'Cerradas · por confirmar', \App\Enums\StreamStatus::Finalizada => 'Resultado publicado', default => 'Sin publicar' } }}</small>
               </a>
               <div class="stream-row-actions">
                 <button class="row-action" type="button" data-edit-stream="{{ json_encode($streamEdit) }}">Editar</button>
@@ -173,17 +200,10 @@
           <button class="row-action" type="button" id="regenerate-stream-code">Regenerar</button>
         </div>
       </div>
-      <div class="field"><label for="stream-title">Título</label><input id="stream-title" name="title" type="text" value="{{ old('title') }}" placeholder="Enfrentamiento 04" required></div>
+      <div class="field"><label for="stream-title">Título</label><input id="stream-title" name="title" type="text" value="{{ old('title') }}" placeholder="Jugada 04" required></div>
       <div class="field"><label for="stream-red">Lado Rojo</label><input id="stream-red" name="red_participant" type="text" value="{{ old('red_participant') }}" placeholder="Lado derecho"></div>
       <div class="field"><label for="stream-green">Lado Verde</label><input id="stream-green" name="green_participant" type="text" value="{{ old('green_participant') }}" placeholder="Lado izquierdo"></div>
       <div class="field"><label for="stream-start">Inicio</label><input id="stream-start" name="start_at" type="datetime-local" value="{{ old('start_at') }}"></div>
-      <div class="field"><label for="stream-state">Estado</label>
-        <select id="stream-state" name="status">
-          <option value="programada" @selected(old('status') === 'programada')>Programada</option>
-          <option value="en_vivo" @selected(old('status') === 'en_vivo')>En vivo</option>
-          <option value="finalizada" @selected(old('status') === 'finalizada')>Finalizada</option>
-        </select>
-      </div>
       <div class="field full"><label for="stream-embed">URL o código iframe de la transmisión</label><textarea id="stream-embed" name="embed" rows="2" placeholder="https://www.facebook.com/... | https://www.youtube.com/watch?v=... | https://www.twitch.tv/canal">{{ old('embed') }}</textarea><small class="form-error" id="embed-error-text" hidden></small><small class="form-note">Facebook, YouTube y Twitch permiten embed. TikTok e Instagram Live no ofrecen un reproductor oficial.</small></div>
     </div>
 

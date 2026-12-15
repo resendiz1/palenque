@@ -16,6 +16,7 @@
         \App\Enums\BetStatus::Pendiente, \App\Enums\BetStatus::Emparejada => 'status-review',
         default => 'status-done',
     };
+    $chip = fn ($value) => \App\Services\ChipFormatter::format($value);
 @endphp
 
 @section('content')
@@ -33,8 +34,8 @@
 
   <section class="metrics admin-metrics" aria-label="Resumen del usuario">
     <article class="metric"><div class="metric-top"><span>Saldo disponible</span><span class="metric-icon green">◈</span></div><strong>${{ number_format((float) ($wallet?->available_balance ?? 0), 2) }}</strong><small>Disponible</small></article>
-    <article class="metric"><div class="metric-top"><span>Saldo retenido</span><span class="metric-icon amber">◷</span></div><strong>${{ number_format((float) ($wallet?->held_balance ?? 0), 2) }}</strong><small>En apuestas activas</small></article>
-    <article class="metric"><div class="metric-top"><span>Apuestas</span><span class="metric-icon blue">⇄</span></div><strong>{{ str_pad((string) $bets->total(), 2, '0', STR_PAD_LEFT) }}</strong><small>Histórico total</small></article>
+    <article class="metric"><div class="metric-top"><span>Saldo retenido</span><span class="metric-icon amber">◷</span></div><strong>${{ number_format((float) ($wallet?->held_balance ?? 0), 2) }}</strong><small>En participaciones activas</small></article>
+    <article class="metric"><div class="metric-top"><span>Participaciones</span><span class="metric-icon blue">⇄</span></div><strong>{{ str_pad((string) $bets->total(), 2, '0', STR_PAD_LEFT) }}</strong><small>Histórico total</small></article>
     <article class="metric"><div class="metric-top"><span>Movimientos</span><span class="metric-icon violet">▤</span></div><strong>{{ str_pad((string) $movements->total(), 2, '0', STR_PAD_LEFT) }}</strong><small>Histórico total</small></article>
   </section>
 
@@ -125,21 +126,21 @@
   </section>
 
   <section class="panel">
-    <div class="panel-heading"><div><h3>Apuestas</h3><p>Ofertas y participaciones del usuario.</p></div></div>
+    <div class="panel-heading"><div><h3>Participaciones</h3><p>Ofertas y participaciones del usuario.</p></div></div>
     <div class="table-wrap">
       <table class="admin-table">
-        <thead><tr><th>TRANSMISIÓN</th><th>LADO</th><th>MONTO</th><th>ESTADO</th><th>FECHA</th></tr></thead>
+        <thead><tr><th>TRANSMISIÓN</th><th>LADO</th><th>FICHAS</th><th>ESTADO</th><th>FECHA</th></tr></thead>
         <tbody>
           @forelse($bets as $bet)
             <tr>
               <td><b>{{ $bet->stream?->code ?? 'N/D' }}</b><small>{{ $bet->stream?->title }}</small></td>
               <td>{{ $bet->side->label() }}</td>
-              <td>${{ number_format((float) $bet->amount, 2) }}</td>
+              <td>{{ $chip($bet->amount) }}</td>
               <td><span class="{{ $betStatusClass($bet->status) }}">{{ $bet->status->label() }}</span></td>
               <td>{{ $bet->created_at->format('d M Y, H:i') }}</td>
             </tr>
           @empty
-            <tr><td colspan="5"><p class="form-note">Sin apuestas registradas.</p></td></tr>
+            <tr><td colspan="5"><p class="form-note">Sin participaciones registradas.</p></td></tr>
           @endforelse
         </tbody>
       </table>

@@ -22,7 +22,7 @@
     </div>
 
     @forelse($streams as $stream)
-      @if($loop->first && $stream->status === \App\Enums\StreamStatus::EnVivo)
+      @if($loop->first && $stream->isLive())
         <article class="match-card">
           <div class="match-cover cover-live">
             <div class="cover-top"><span class="live-pill"><i></i> EN VIVO</span><span class="event-code">PALENQUE · {{ $stream->code }}</span></div>
@@ -32,7 +32,7 @@
           <div class="match-content">
             <div class="match-title">
               <div><h3>{{ $stream->title }}</h3><p>{{ $stream->start_at?->format('d M, H:i') }}</p></div>
-              <span class="{{ $stream->offers_open ? 'status-open' : 'status-review' }}">{{ $stream->offers_open ? 'Apuestas abiertas' : 'Apuestas cerradas' }}</span>
+              <span class="{{ $stream->acceptsOffers() ? 'status-open' : 'status-review' }}">{{ $stream->acceptsOffers() ? 'Participaciones abiertas' : 'Confirmando ganador' }}</span>
             </div>
             <div class="duel">
               <div class="duel-side side-a"><span class="side-label">ROJO</span><b>{{ $stream->red_participant ?: 'Por definir' }}</b><small>Ofertas disponibles: {{ str_pad((string) $stream->pendingOffersCount('rojo'), 2, '0', STR_PAD_LEFT) }}</small></div>

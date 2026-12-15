@@ -29,13 +29,25 @@ it('returns validation errors as json for an invalid oxxo account', function () 
         ->assertJsonValidationErrors('oxxo_clabe');
 });
 
-it('returns validation errors as json when oxxo deposits are not configured', function () {
+it('returns validation errors as json when deposits are not configured', function () {
     $participant = makeUserWithWallet();
 
     $this->actingAs($participant)
         ->postJson(route('account.deposit'), [
             'amount' => 100,
             'method' => 'oxxo',
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('method');
+});
+
+it('rejects card deposits as invalid method', function () {
+    $participant = makeUserWithWallet();
+
+    $this->actingAs($participant)
+        ->postJson(route('account.deposit'), [
+            'amount' => 100,
+            'method' => 'tarjeta',
         ])
         ->assertStatus(422)
         ->assertJsonValidationErrors('method');

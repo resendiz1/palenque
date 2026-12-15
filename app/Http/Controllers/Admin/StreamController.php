@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\MovementStatus;
+use App\Enums\MovementType;
 use App\Enums\StreamPlatform;
 use App\Enums\StreamStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Movement;
 use App\Models\Stream;
 use App\Services\StreamEmbedResolver;
 use Illuminate\Http\JsonResponse;
@@ -21,15 +24,26 @@ class StreamController extends Controller
     public function index(Request $request): View
     {
         $streams = Stream::query()
-            ->orderByRaw("CASE status WHEN 'en_vivo' THEN 0 WHEN 'programada' THEN 1 ELSE 2 END")
+            ->orderByRaw("CASE status WHEN 'apuestas_abiertas' THEN 0 WHEN 'confirmando_ganador' THEN 1 WHEN 'programada' THEN 2 ELSE 3 END")
             ->orderByDesc('start_at')
             ->get();
 
         $selectedStream = $streams->firstWhere('id', (int) $request->query('stream')) ?? $streams->first();
 
+        $prizeMovements = $selectedStream
+            ? Movement::query()
+                ->with('user')
+                ->where('stream_id', $selectedStream->id)
+                ->where('type', MovementType::Premio)
+                ->where('status', MovementStatus::Pendiente)
+                ->latest()
+                ->get()
+            : collect();
+
         return view('admin.streams.index', [
             'streams' => $streams,
             'selectedStream' => $selectedStream,
+            'prizeMovements' => $prizeMovements,
         ]);
     }
 
@@ -48,9 +62,8 @@ class StreamController extends Controller
             'red_participant' => $data['red_participant'] ?? null,
             'green_participant' => $data['green_participant'] ?? null,
             'start_at' => $data['start_at'] ?? null,
-            'status' => $data['status'],
+            'status' => StreamStatus::Programada,
             'platform' => $parsed['platform'],
-            'offers_open' => $data['status'] !== 'finalizada',
             'embed_input' => $parsed['input'],
             'embed_src' => $parsed['embed_src'],
             'source_href' => $parsed['source_href'],
@@ -76,7 +89,6 @@ class StreamController extends Controller
             'red_participant' => $data['red_participant'] ?? null,
             'green_participant' => $data['green_participant'] ?? null,
             'start_at' => $data['start_at'] ?? null,
-            'status' => $data['status'],
             'platform' => $parsed['platform'],
             'embed_input' => $parsed['input'],
             'embed_src' => $parsed['embed_src'],
@@ -93,20 +105,27 @@ class StreamController extends Controller
             throw ValidationException::withMessages(['embed' => 'Configura un embed válido antes de publicar.']);
         }
 
+        if ($stream->isFinished() || $stream->isConfirmingWinner()) {
+            throw ValidationException::withMessages(['status' => 'Esta transmisión ya no puede volver a abrir participaciones.']);
+        }
+
         $stream->update([
-            'status' => StreamStatus::EnVivo,
-            'offers_open' => true,
+            'status' => StreamStatus::ApuestasAbiertas,
             'start_at' => $stream->start_at ?? now(),
         ]);
 
-        return back()->with('status', 'Transmisión publicada en vivo.');
+        return back()->with('status', 'Transmisión publicada. Las participaciones están abiertas.');
     }
 
     public function closeOffers(Stream $stream): RedirectResponse
     {
-        $stream->update(['offers_open' => false]);
+        if (! $stream->acceptsOffers()) {
+            throw ValidationException::withMessages(['status' => 'Las participaciones de esta transmisión ya están cerradas.']);
+        }
 
-        return back()->with('status', 'Las apuestas quedaron cerradas para esta transmisión.');
+        $stream->update(['status' => StreamStatus::ConfirmandoGanador]);
+
+        return back()->with('status', 'Participaciones cerradas. Confirma el ganador para publicar el resultado.');
     }
 
     public function destroy(Stream $stream): RedirectResponse
@@ -145,7 +164,6 @@ class StreamController extends Controller
             'red_participant' => ['nullable', 'string', 'max:120'],
             'green_participant' => ['nullable', 'string', 'max:120'],
             'start_at' => ['nullable', 'date'],
-            'status' => ['required', 'in:programada,en_vivo,finalizada'],
             'embed' => ['nullable', 'string'],
         ]);
     }

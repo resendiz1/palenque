@@ -16,7 +16,7 @@ enum MovementType: string
         return match ($this) {
             self::Deposito => 'Depósito',
             self::Retiro => 'Retiro',
-            self::Apuesta => 'Apuesta',
+            self::Apuesta => 'Participación',
             self::Premio => 'Premio',
             self::Reembolso => 'Reembolso',
             self::Ajuste => 'Ajuste',

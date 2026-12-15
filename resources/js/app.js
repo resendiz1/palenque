@@ -1,4 +1,5 @@
 import { initAjaxForms } from './forms';
+import { initRoomComments } from './room';
 
 const money = (value) =>
     '$' +
@@ -6,6 +7,18 @@ const money = (value) =>
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     });
+
+const chips = (value) => {
+    const amount = Number(value || 0);
+    const decimals = Number.isInteger(amount) ? 0 : 2;
+
+    return (
+        amount.toLocaleString('en-US', {
+            minimumFractionDigits: decimals,
+            maximumFractionDigits: 2,
+        }) + (Math.abs(amount - 1) < 0.005 ? ' ficha' : ' fichas')
+    );
+};
 
 // Menú de navegación responsive
 const topnav = document.querySelector('.topnav');
@@ -66,12 +79,24 @@ const updateSummary = (form) => {
     if (!input) return;
     const amount = Number(input.value) || 0;
     const remaining = Number(form.dataset.available || 0) - amount;
+    const format = form.dataset.unit === 'chips' ? chips : money;
     const amountNode = form.querySelector('[data-summary-amount]');
     const totalNode = form.querySelector('[data-summary-total]');
     const remainingNode = form.querySelector('[data-summary-remaining]');
-    if (amountNode) amountNode.textContent = money(amount);
-    if (totalNode) totalNode.textContent = money(amount);
-    if (remainingNode) remainingNode.textContent = money(Math.max(remaining, 0));
+    const commissionNode = form.querySelector('[data-summary-commission]');
+    const prizeNode = form.querySelector('[data-summary-prize]');
+    if (amountNode) amountNode.textContent = format(amount);
+    if (totalNode) totalNode.textContent = format(amount);
+    if (remainingNode) remainingNode.textContent = format(Math.max(remaining, 0));
+
+    const commissionRate = Number(form.dataset.commissionRate || 0);
+    if (commissionNode) {
+        commissionNode.textContent = format(Math.round(((amount * commissionRate) / 100) * 100) / 100);
+    }
+    if (prizeNode) {
+        const commission = (amount * commissionRate) / 100;
+        prizeNode.textContent = format(Math.round((amount * 2 - commission) * 100) / 100);
+    }
 };
 document.querySelectorAll('form').forEach((form) => {
     const input = form.querySelector('[data-amount]');
@@ -105,7 +130,7 @@ document.querySelectorAll('form').forEach((form) => {
             const oxxoBlocked = form.dataset.oxxoReady === '0' && option.dataset.method === 'oxxo';
             if (submit) {
                 submit.disabled = oxxoBlocked;
-                submit.title = oxxoBlocked ? 'Configura la cuenta OXXO para habilitar este método.' : '';
+                submit.title = oxxoBlocked ? 'Configura la cuenta de depósitos para habilitar este método.' : '';
             }
         });
     });
@@ -133,24 +158,7 @@ document.querySelectorAll('.choose-side').forEach((group) => {
     });
 });
 
-// Formato de tarjeta y vencimiento
-document.querySelectorAll('form').forEach((form) => {
-    const cardInput = form.querySelector('input[name="card_number"]');
-    if (cardInput) {
-        cardInput.addEventListener('input', () => {
-            const digits = cardInput.value.replace(/\D/g, '').slice(0, 19);
-            cardInput.value = digits.replace(/(.{4})/g, '$1 ').trim();
-        });
-    }
 
-    const expiryInput = form.querySelector('input[name="card_expiry"]');
-    if (expiryInput) {
-        expiryInput.addEventListener('input', () => {
-            const digits = expiryInput.value.replace(/\D/g, '').slice(0, 4);
-            expiryInput.value = digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
-        });
-    }
-});
 
 // Vista previa del comprobante OXXO
 document.querySelectorAll('[data-receipt-input]').forEach((input) => {
@@ -191,3 +199,4 @@ document.querySelectorAll('.toast[data-auto-hide]').forEach((toast) => {
 });
 
 initAjaxForms();
+initRoomComments();

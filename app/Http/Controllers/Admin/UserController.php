@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\BetStatus;
+use App\Enums\MovementType;
+use App\Enums\StreamStatus;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\MovementService;
@@ -21,7 +24,7 @@ class UserController extends Controller
         ];
 
         $users = User::query()
-            ->with('wallet')
+            ->with(['wallet', 'streams'])
             ->withCount(['bets', 'movements'])
             ->when($filters['verification'] === 'pendiente', fn ($query) => $query->whereNull('identity_verified_at'))
             ->when($filters['verification'] === 'verificado', fn ($query) => $query->whereNotNull('identity_verified_at'))
@@ -37,9 +40,20 @@ class UserController extends Controller
             ->paginate(20)
             ->withQueryString();
 
+        $stats = [
+            'total_users' => User::query()->count(),
+            'participating_users' => User::query()
+                ->whereHas('bets', fn ($query) => $query
+                    ->whereIn('status', [BetStatus::Pendiente, BetStatus::Emparejada])
+                    ->whereHas('stream', fn ($stream) => $stream
+                        ->whereIn('status', [StreamStatus::ApuestasAbiertas, StreamStatus::ConfirmandoGanador])))
+                ->count(),
+        ];
+
         return view('admin.users.index', [
             'users' => $users,
             'filters' => $filters,
+            'stats' => $stats,
         ]);
     }
 
@@ -63,6 +77,41 @@ class UserController extends Controller
             'wallet' => $wallet,
             'movements' => $movements,
             'bets' => $bets,
+        ]);
+    }
+
+    public function bets(User $user): View
+    {
+        $bets = $user->bets()
+            ->with('stream')
+            ->latest()
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('admin.users.partials.bets', [
+            'user' => $user,
+            'bets' => $bets,
+        ]);
+    }
+
+    public function money(User $user): View
+    {
+        $types = [
+            MovementType::Deposito,
+            MovementType::Retiro,
+            MovementType::Ajuste,
+            MovementType::Reembolso,
+        ];
+
+        $movements = $user->movements()
+            ->whereIn('type', $types)
+            ->latest()
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('admin.users.partials.money', [
+            'user' => $user,
+            'movements' => $movements,
         ]);
     }
 

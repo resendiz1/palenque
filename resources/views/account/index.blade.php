@@ -26,7 +26,7 @@
 
   <section class="metrics">
     <article class="metric"><div class="metric-top"><span>Saldo disponible</span><span class="metric-icon green">◈</span></div><strong>${{ number_format((float) $wallet->available_balance, 2) }}</strong><small class="good">Disponible para utilizar</small></article>
-    <article class="metric"><div class="metric-top"><span>Saldo retenido</span><span class="metric-icon amber">◷</span></div><strong>${{ number_format((float) $wallet->held_balance, 2) }}</strong><small>En ofertas y apuestas activas</small></article>
+    <article class="metric"><div class="metric-top"><span>Saldo retenido</span><span class="metric-icon amber">◷</span></div><strong>${{ number_format((float) $wallet->held_balance, 2) }}</strong><small>En ofertas y participaciones activas</small></article>
     <article class="metric"><div class="metric-top"><span>Saldo total</span><span class="metric-icon blue">◈</span></div><strong>${{ number_format($wallet->total(), 2) }}</strong><small>Disponible + retenido</small></article>
     <article class="metric"><div class="metric-top"><span>Movimientos del mes</span><span class="metric-icon violet">▤</span></div><strong>{{ str_pad((string) $monthMovements, 2, '0', STR_PAD_LEFT) }}</strong><small>Operaciones registradas</small></article>
   </section>
@@ -36,9 +36,9 @@
   @php($oxxoReady = filled($oxxo['clabe']) && filled($oxxo['holder']) && filled($oxxo['bank']))
 
   @if($pendingOxxo->isNotEmpty())
-  <section class="panel" aria-label="Depósitos OXXO pendientes">
+  <section class="panel" aria-label="Depósitos pendientes">
     <div class="panel-heading">
-      <div><h3>Depósitos OXXO pendientes</h3><p>Realiza el pago con la ficha y adjunta tu comprobante.</p></div>
+      <div><h3>Depósitos pendientes</h3><p>Realiza el pago con la ficha y adjunta tu comprobante.</p></div>
       <span class="tiny-muted">{{ $pendingOxxo->count() }} por confirmar</span>
     </div>
     <div class="oxxo-pending-list">
@@ -55,6 +55,7 @@
             <div><dt>Banco</dt><dd>{{ $oxxoData['bank'] ?? $oxxo['bank'] ?? '—' }}</dd></div>
             <div><dt>Referencia</dt><dd>{{ str_pad((string) $movement->id, 8, '0', STR_PAD_LEFT) }}</dd></div>
           </dl>
+          <a class="button button-outline" href="{{ route('account.deposit.ticket', $movement) }}" target="_blank" rel="noopener">Ficha PDF</a>
           @if($movement->oxxoTicketPath())
             <p class="form-note">Comprobante recibido: {{ $oxxoData['ticket_name'] ?? 'archivo' }}. En revisión administrativa.</p>
           @endif
@@ -98,46 +99,32 @@
   </section>
 
   <dialog class="modal" id="modal-ingresar">
-    <div class="modal-head"><div><h3>Ingresar dinero</h3><p>Agrega saldo a tu cuenta de demostración.</p></div><button class="modal-close" type="button" aria-label="Cerrar" data-close>✕</button></div>
-    <form class="modal-form" method="POST" action="{{ route('account.deposit') }}" data-available="0" data-oxxo-ready="{{ $oxxoReady ? '1' : '0' }}">
+    <div class="modal-head"><div><h3>Ingresar dinero</h3><p>Agrega saldo a tu cuenta de demostración mediante depósito.</p></div><button class="modal-close" type="button" aria-label="Cerrar" data-close>✕</button></div>
+    <form class="modal-form" method="POST" action="{{ route('account.deposit') }}" data-available="0" data-open-popup>
       @csrf
       <label>Importe a ingresar</label>
       <div class="field"><input class="modal-amount" name="amount" type="number" min="1" step="0.01" value="500" data-amount required></div>
       <div class="denom-grid" data-denoms><button type="button" data-value="100">$100</button><button type="button" data-value="200">$200</button><button type="button" class="selected" data-value="500">$500</button><button type="button" data-value="1000">$1,000</button></div>
-      <label>Método de ingreso</label>
-      <input type="hidden" name="method" value="tarjeta">
-      <div class="method-choice" data-methods><button class="method-option selected" type="button" data-method="tarjeta">Tarjeta</button><button class="method-option" type="button" data-method="oxxo">OXXO</button></div>
+      <input type="hidden" name="method" value="oxxo">
 
-      <div class="method-fields" data-method-fields="tarjeta">
+      <div class="ficha-box">
+        <div class="ficha-head"><b>Ficha de depósito</b><span class="tiny-muted">Pago en tienda o transferencia</span></div>
+        @unless($oxxoReady)
+          <p class="form-note" style="color:var(--red)">El depósito aún no está disponible. El administrador debe configurar la cuenta.</p>
+        @endunless
         <div class="form-grid">
-          <div class="field full"><label for="ing-nombre">Nombre del titular</label><input id="ing-nombre" name="holder" type="text" autocomplete="cc-name" placeholder="Como aparece en la tarjeta"></div>
-          <div class="field full"><label for="ing-tarjeta">Número de tarjeta</label><input id="ing-tarjeta" name="card_number" type="text" inputmode="numeric" autocomplete="cc-number" placeholder="0000 0000 0000 0000" maxlength="23" data-rule="card_number"></div>
-          <div class="field"><label for="ing-vencimiento">Vencimiento</label><input id="ing-vencimiento" name="card_expiry" type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA" maxlength="5" data-rule="card_expiry"></div>
-          <div class="field"><label for="ing-cvv">CVV</label><input id="ing-cvv" name="card_cvv" type="password" inputmode="numeric" autocomplete="cc-csc" placeholder="123" maxlength="4" pattern="\d{3,4}"></div>
+          <div class="field full"><label for="ing-oxxo-clabe">CLABE</label><input id="ing-oxxo-clabe" type="text" value="{{ $oxxo['clabe'] }}" placeholder="Sin configurar" disabled></div>
+          <div class="field"><label for="ing-oxxo-titular">Titular</label><input id="ing-oxxo-titular" type="text" value="{{ $oxxo['holder'] }}" placeholder="Sin configurar" disabled></div>
+          <div class="field"><label for="ing-oxxo-banco">Banco</label><input id="ing-oxxo-banco" type="text" value="{{ $oxxo['bank'] }}" placeholder="Sin configurar" disabled></div>
         </div>
-        <small class="form-note">Solo guardamos los últimos 4 dígitos y el vencimiento. No almacenamos el número completo ni el CVV.</small>
-      </div>
-
-      <div class="method-fields" data-method-fields="oxxo" hidden>
-        <div class="ficha-box">
-          <div class="ficha-head"><b>Ficha OXXO</b><span class="tiny-muted">Pago en tienda</span></div>
-          @unless($oxxoReady)
-            <p class="form-note" style="color:var(--red)">El depósito OXXO aún no está disponible. El administrador debe configurar la cuenta.</p>
-          @endunless
-          <div class="form-grid">
-            <div class="field full"><label for="ing-oxxo-clabe">CLABE</label><input id="ing-oxxo-clabe" type="text" value="{{ $oxxo['clabe'] }}" placeholder="Sin configurar" disabled></div>
-            <div class="field"><label for="ing-oxxo-titular">Titular</label><input id="ing-oxxo-titular" type="text" value="{{ $oxxo['holder'] }}" placeholder="Sin configurar" disabled></div>
-            <div class="field"><label for="ing-oxxo-banco">Banco</label><input id="ing-oxxo-banco" type="text" value="{{ $oxxo['bank'] }}" placeholder="Sin configurar" disabled></div>
-          </div>
-          @if($oxxoReady)
-            <small class="form-note">Al solicitar el ingreso, la ficha quedará asociada a tu cuenta y podrás subir el comprobante.</small>
-          @endif
-        </div>
+        @if($oxxoReady)
+          <small class="form-note">Al solicitar el depósito, la ficha quedará asociada a tu cuenta y podrás subir el comprobante.</small>
+        @endif
       </div>
 
       <div class="offer-summary"><span>Importe</span><b data-summary-amount>$500.00</b></div>
-      <div class="form-actions"><button class="button button-outline" type="button" data-close>Cancelar</button><button class="button button-primary" type="submit">Solicitar ingreso</button></div>
-      <small class="form-note">El ingreso queda pendiente de aprobación administrativa.</small>
+      <div class="form-actions"><button class="button button-outline" type="button" data-close>Cancelar</button><button class="button button-primary" type="submit" @disabled(!$oxxoReady)>Solicitar depósito</button></div>
+      <small class="form-note">El depósito queda pendiente de aprobación administrativa.</small>
     </form>
   </dialog>
 

@@ -13,12 +13,13 @@
   <div class="content-grid">
     <section class="primary-column">
       <section class="panel">
-        <div class="panel-heading"><div><h3>Preguntas frecuentes</h3><p>Información general de la plataforma.</p></div><span class="tiny-muted">6 temas</span></div>
-        <div class="faq-item"><b>¿Cómo funciona el emparejamiento directo?</b><p>Una oferta de un lado espera una contraparte del lado contrario por el mismo importe. No existe una casa que tome el lado opuesto.</p></div>
+        <div class="panel-heading"><div><h3>Preguntas frecuentes</h3><p>Información general de la plataforma.</p></div><span class="tiny-muted">7 temas</span></div>
+        <div class="faq-item"><b>¿Cómo funciona el emparejamiento directo?</b><p>Una oferta de un lado espera una contraparte del lado contrario por las mismas fichas. No existe una casa que tome el lado opuesto.</p></div>
         <div class="faq-item"><b>¿Cuándo se libera el saldo retenido?</b><p>El crédito permanece retenido mientras la oferta está activa. Se libera al resolverse la transmisión según las reglas publicadas.</p></div>
-        <div class="faq-item"><b>¿Qué ocurre en caso de tablas?</b><p>Si el resultado se declara en tablas, el importe se devuelve íntegro sin comisión.</p></div>
-        <div class="faq-item"><b>¿Qué significa "caída" de una transmisión?</b><p>Si la transmisión se interrumpe y se declara caída, el importe se devuelve sin comisión.</p></div>
-        <div class="faq-item"><b>¿Cómo se calcula la comisión?</b><p>Al ganar se acredita el pozo menos la comisión configurada ({{ number_format((float) config('derbys.commission_rate', 10), 0) }}%) sobre la ganancia.</p></div>
+        <div class="faq-item"><b>¿Qué ocurre en caso de tablas?</b><p>Si el resultado se declara en tablas, se devuelve la participación menos una comisión del 5% (2.5% por lado).</p></div>
+        <div class="faq-item"><b>¿Qué significa "caída" de una transmisión?</b><p>Si la transmisión se interrumpe y se declara caída, las fichas se devuelven sin comisión.</p></div>
+        <div class="faq-item"><b>¿Cómo se calcula la comisión?</b><p>La comisión es 5% de cada lado (10% de la participación del ganador). El premio es el doble de las fichas menos esa comisión.</p></div>
+        <div class="faq-item"><b>¿Cómo se publica el resultado?</b><p>Cuando cierran las participaciones, el administrador confirma el ganador. Mientras se revisa verás el aviso "Confirmando ganador". Los premios se acreditan al aprobarse el pago.</p></div>
         <div class="faq-item"><b>¿Dónde consulto mis movimientos?</b><p>En Estado de cuenta encuentras el resumen de saldos y en Historial el detalle de cada operación.</p></div>
       </section>
     </section>
@@ -29,7 +30,7 @@
         <div class="profile-links">
           <a href="{{ route('account.index') }}">Estado de cuenta <span>→</span></a>
           <a href="{{ route('history.index') }}">Historial de movimientos <span>→</span></a>
-          <a href="{{ route('bets.index') }}">Mis apuestas <span>→</span></a>
+          <a href="{{ route('bets.index') }}">Mis participaciones <span>→</span></a>
           <a href="{{ route('profile.edit') }}">Mi perfil <span>→</span></a>
         </div>
       </section>

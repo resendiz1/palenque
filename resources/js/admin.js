@@ -171,7 +171,6 @@ if (adminForm) {
             adminForm.querySelector('[name="red_participant"]').value = stream.red_participant || '';
             adminForm.querySelector('[name="green_participant"]').value = stream.green_participant || '';
             adminForm.querySelector('[name="start_at"]').value = stream.start_at || '';
-            adminForm.querySelector('[name="status"]').value = stream.status || 'programada';
             if (embedInput) embedInput.value = stream.embed_input || '';
 
             clearError();
@@ -205,6 +204,54 @@ movementDialog?.querySelectorAll('[data-close-admin]').forEach((button) =>
     button.addEventListener('click', () => movementDialog.close()),
 );
 
+// Comprobante de movimiento
+const receiptDialog = document.getElementById('receipt-dialog');
+const receiptImage = document.getElementById('receipt-image');
+const receiptFrame = document.getElementById('receipt-frame');
+const receiptName = document.getElementById('receipt-dialog-name');
+const receiptOpen = document.getElementById('receipt-open');
+
+const resetReceipt = () => {
+    if (receiptImage) {
+        receiptImage.hidden = true;
+        receiptImage.removeAttribute('src');
+    }
+    if (receiptFrame) {
+        receiptFrame.hidden = true;
+        receiptFrame.removeAttribute('src');
+    }
+};
+
+document.querySelectorAll('[data-receipt-url]').forEach((button) => {
+    button.addEventListener('click', () => {
+        if (!receiptDialog) return;
+
+        const url = button.dataset.receiptUrl;
+        const type = button.dataset.receiptType;
+
+        resetReceipt();
+
+        if (receiptName) receiptName.textContent = button.dataset.receiptName || 'Archivo adjunto';
+        if (receiptOpen) receiptOpen.href = url;
+
+        if (type === 'image' && receiptImage) {
+            receiptImage.src = url;
+            receiptImage.hidden = false;
+        } else if (receiptFrame) {
+            receiptFrame.src = url;
+            receiptFrame.hidden = false;
+        }
+
+        receiptDialog.showModal();
+    });
+});
+
+receiptDialog?.addEventListener('close', resetReceipt);
+
+receiptDialog?.querySelectorAll('[data-close-receipt]').forEach((button) =>
+    button.addEventListener('click', () => receiptDialog.close()),
+);
+
 // Copiar embed
 document.getElementById('copy-embed')?.addEventListener('click', async () => {
     const frame = document.getElementById('embed-frame');
@@ -223,3 +270,63 @@ document.getElementById('copy-embed')?.addEventListener('click', async () => {
         // Silencioso si el navegador bloquea el portapapeles.
     }
 });
+
+// Historial de apuestas y movimientos por usuario
+const historyDialog = document.getElementById('user-history-dialog');
+
+if (historyDialog) {
+    const historyBody = document.getElementById('user-history-body');
+    const historyTitle = document.getElementById('user-history-title');
+    const historySubtitle = document.getElementById('user-history-subtitle');
+    const historyFull = document.getElementById('user-history-full');
+
+    const loadHistory = async (url) => {
+        if (!historyBody) return;
+        historyBody.innerHTML = '<p class="form-note">Cargando historial…</p>';
+
+        try {
+            const response = await fetch(url, {
+                headers: {
+                    Accept: 'text/html',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (!response.ok) {
+                throw new Error('request failed');
+            }
+
+            historyBody.innerHTML = await response.text();
+        } catch {
+            historyBody.innerHTML = '<p class="form-note">No se pudo cargar el historial en este momento.</p>';
+        }
+    };
+
+    document.querySelectorAll('[data-history-url]').forEach((button) => {
+        button.addEventListener('click', () => {
+            if (historyTitle) historyTitle.textContent = button.dataset.historyTitle || 'Historial';
+            if (historySubtitle) historySubtitle.textContent = button.dataset.historySubtitle || '';
+            if (historyFull) historyFull.href = button.dataset.historyFull || '#';
+
+            loadHistory(button.dataset.historyUrl);
+            historyDialog.showModal();
+        });
+    });
+
+    historyBody?.addEventListener('click', (event) => {
+        const pageButton = event.target.closest('[data-history-page]');
+
+        if (!pageButton) return;
+
+        event.preventDefault();
+        loadHistory(pageButton.dataset.historyPage);
+    });
+
+    historyDialog.querySelectorAll('[data-close-history]').forEach((button) =>
+        button.addEventListener('click', () => historyDialog.close()),
+    );
+
+    historyDialog.addEventListener('close', () => {
+        if (historyBody) historyBody.replaceChildren();
+    });
+}

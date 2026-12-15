@@ -2,7 +2,7 @@
     $admin = auth('admin')->user();
     $user = auth()->user();
     $isAdmin = $admin !== null;
-    $liveCount = \App\Models\Stream::query()->where('status', 'en_vivo')->count();
+    $liveCount = \App\Models\Stream::query()->whereIn('status', ['apuestas_abiertas', 'confirmando_ganador'])->count();
 @endphp
 <header class="topnav">
   <button class="nav-toggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="primary-nav">☰</button>
@@ -14,7 +14,7 @@
         <summary class="nav-link nav-dropdown-trigger {{ request()->routeIs('dashboard', 'bets.*', 'history.*') ? 'active' : '' }}"><i>⇄</i> Mi actividad <b class="nav-caret" aria-hidden="true">⌄</b></summary>
         <div class="nav-dropdown-menu">
           <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}"><i>▦</i> Resumen de actividad</a>
-          <a class="nav-link {{ request()->routeIs('bets.*') ? 'active' : '' }}" href="{{ route('bets.index') }}"><i>⇄</i> Mis apuestas</a>
+          <a class="nav-link {{ request()->routeIs('bets.*') ? 'active' : '' }}" href="{{ route('bets.index') }}"><i>⇄</i> Mis participaciones</a>
           <a class="nav-link {{ request()->routeIs('history.*') ? 'active' : '' }}" href="{{ route('history.index') }}"><i>▤</i> Historial</a>
         </div>
       </details>

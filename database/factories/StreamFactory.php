@@ -20,7 +20,6 @@ class StreamFactory extends Factory
             'green_participant' => fake()->name(),
             'start_at' => now()->addHours(fake()->numberBetween(-4, 4)),
             'status' => StreamStatus::Programada,
-            'offers_open' => true,
             'commission_rate' => 10,
         ];
     }
@@ -28,8 +27,16 @@ class StreamFactory extends Factory
     public function live(): static
     {
         return $this->state(fn () => [
-            'status' => StreamStatus::EnVivo,
+            'status' => StreamStatus::ApuestasAbiertas,
             'start_at' => now()->subMinutes(20),
+        ]);
+    }
+
+    public function confirming(): static
+    {
+        return $this->state(fn () => [
+            'status' => StreamStatus::ConfirmandoGanador,
+            'start_at' => now()->subMinutes(50),
         ]);
     }
 
@@ -37,7 +44,6 @@ class StreamFactory extends Factory
     {
         return $this->state(fn () => [
             'status' => StreamStatus::Finalizada,
-            'offers_open' => false,
             'finished_at' => now()->subHour(),
         ]);
     }

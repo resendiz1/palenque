@@ -144,7 +144,7 @@ class BetService
     {
         if (! $stream->acceptsOffers()) {
             throw ValidationException::withMessages([
-                'stream' => 'Las apuestas de esta transmisión están cerradas.',
+                'stream' => 'Las participaciones de esta transmisión están cerradas.',
             ]);
         }
     }

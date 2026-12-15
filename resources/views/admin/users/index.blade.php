@@ -19,6 +19,19 @@
     </div>
   </section>
 
+  <section class="metrics admin-metrics admin-metrics--duo" aria-label="Resumen de usuarios">
+    <article class="metric">
+      <div class="metric-top"><span>Usuarios registrados</span><span class="metric-icon green">♟</span></div>
+      <strong>{{ str_pad((string) $stats['total_users'], 2, '0', STR_PAD_LEFT) }}</strong>
+      <small>Cuentas en la plataforma</small>
+    </article>
+    <article class="metric">
+      <div class="metric-top"><span>Participando en transmisiones</span><span class="metric-icon blue">◉</span></div>
+      <strong>{{ str_pad((string) $stats['participating_users'], 2, '0', STR_PAD_LEFT) }}</strong>
+      <small>Con participaciones activas</small>
+    </article>
+  </section>
+
   <section class="panel movements-panel">
     <div class="panel-heading">
       <div><h3>Usuarios registrados</h3><p>Participantes de la plataforma.</p></div>
@@ -43,7 +56,7 @@
 
     <div class="table-wrap">
       <table class="admin-table">
-        <thead><tr><th>USUARIO</th><th>CONTACTO</th><th>VERIFICACIÓN</th><th>SALDO</th><th>ACTIVIDAD</th><th>ACCIONES</th></tr></thead>
+        <thead><tr><th>USUARIO</th><th>CONTACTO</th><th>VERIFICACIÓN</th><th>DISPONIBLE</th><th>RETENIDO</th><th>TRANSMISIONES</th><th>ACTIVIDAD</th><th>ACCIONES</th></tr></thead>
         <tbody>
           @forelse($users as $user)
             <tr>
@@ -64,16 +77,45 @@
               </td>
               <td>
                 <b>${{ number_format((float) ($user->wallet?->available_balance ?? 0), 2) }}</b>
-                <small>Retenido ${{ number_format((float) ($user->wallet?->held_balance ?? 0), 2) }}</small>
+                <small>Disponible</small>
               </td>
               <td>
-                <b style="font-size:12px">{{ $user->bets_count }} apuestas</b>
+                <b>${{ number_format((float) ($user->wallet?->held_balance ?? 0), 2) }}</b>
+                <small>Total retenido</small>
+              </td>
+              <td>
+                @if($user->streams->isEmpty())
+                  <span class="tiny-muted">—</span>
+                @else
+                  <div class="stream-tags">
+                    @foreach($user->streams as $stream)
+                      <a class="status-done" href="{{ route('admin.streams.index', ['stream' => $stream->id]) }}" title="{{ $stream->title }}">{{ $stream->code }}</a>
+                    @endforeach
+                  </div>
+                @endif
+              </td>
+              <td>
+                <b style="font-size:12px">{{ $user->bets_count }} participaciones</b>
                 <small>{{ $user->movements_count }} movimientos</small>
               </td>
-              <td><a class="row-action" href="{{ route('admin.users.show', $user) }}">Ver ficha</a></td>
+              <td>
+                <div style="display:flex;gap:4px;flex-wrap:wrap">
+                  <a class="row-action" href="{{ route('admin.users.show', $user) }}">Ficha</a>
+                  <button class="row-action" type="button"
+                    data-history-url="{{ route('admin.users.bets', $user) }}"
+                    data-history-title="Participaciones de {{ $user->displayName() }}"
+                    data-history-subtitle="Historial de participaciones"
+                    data-history-full="{{ route('admin.users.show', $user) }}">Participaciones</button>
+                  <button class="row-action" type="button"
+                    data-history-url="{{ route('admin.users.movements', $user) }}"
+                    data-history-title="Movimientos de {{ $user->displayName() }}"
+                    data-history-subtitle="Depósitos, retiros, ajustes y reembolsos"
+                    data-history-full="{{ route('admin.users.show', $user) }}">Movimientos</button>
+                </div>
+              </td>
             </tr>
           @empty
-            <tr><td colspan="6"><p class="form-note">Sin usuarios para este filtro.</p></td></tr>
+            <tr><td colspan="8"><p class="form-note">Sin usuarios para este filtro.</p></td></tr>
           @endforelse
         </tbody>
       </table>
@@ -82,4 +124,16 @@
     @include('partials.pagination', ['paginator' => $users])
   </section>
 </div>
+
+<dialog class="admin-dialog admin-dialog--wide" id="user-history-dialog" aria-labelledby="user-history-title">
+  <div class="modal-head">
+    <div><h3 id="user-history-title">Historial</h3><p id="user-history-subtitle">Selecciona un usuario.</p></div>
+    <button class="modal-close" type="button" data-close-history aria-label="Cerrar">✕</button>
+  </div>
+  <div class="history-body" id="user-history-body"></div>
+  <div class="form-actions" style="justify-content:space-between">
+    <a class="button button-outline" id="user-history-full" href="#">Ver ficha completa</a>
+    <button class="button button-outline" type="button" data-close-history>Cerrar</button>
+  </div>
+</dialog>
 @endsection

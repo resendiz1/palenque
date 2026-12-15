@@ -27,6 +27,6 @@ class SettingController extends Controller
         Setting::put('oxxo_holder', $data['oxxo_holder']);
         Setting::put('oxxo_bank', $data['oxxo_bank']);
 
-        return back()->with('status', 'Datos de la cuenta OXXO actualizados.');
+        return back()->with('status', 'Datos de la cuenta de depósitos actualizados.');
     }
 }

@@ -1,6 +1,8 @@
 @php
-    $isLive = $stream->status === \App\Enums\StreamStatus::EnVivo;
+    $isLive = $stream->isLive();
     $isUpcoming = $stream->status === \App\Enums\StreamStatus::Programada;
+    $isConfirming = $stream->isConfirmingWinner();
+    $isFinished = $stream->isFinished();
     $redOffers = $stream->pendingOffersCount('rojo');
     $greenOffers = $stream->pendingOffersCount('verde');
 @endphp
@@ -23,12 +25,16 @@
         <h3>{{ $stream->title }}</h3>
         <p>{{ $stream->code }} · {{ $stream->start_at?->format('d M, H:i') ?? 'Sin fecha' }}</p>
       </div>
-      @if($isLive)
-        <span class="status-open">{{ $stream->offers_open ? 'Apuestas abiertas' : 'Apuestas cerradas' }}</span>
+      @if($stream->acceptsOffers())
+        <span class="status-open">Participaciones abiertas</span>
+      @elseif($isConfirming)
+        <span class="status-review">Confirmando ganador</span>
       @elseif($isUpcoming)
         <span class="status-soon">Aún no disponible</span>
+      @elseif($isFinished)
+        <span class="status-done">{{ $stream->result?->label() ?? 'Finalizada' }}</span>
       @else
-        <span class="status-done">Finalizada</span>
+        <span class="status-review">Participaciones cerradas</span>
       @endif
     </div>
     <div class="compact-sides">
@@ -38,10 +44,10 @@
     </div>
   </div>
   @if($isLive)
-    <a class="button button-outline" href="{{ route('streams.show', $stream) }}">Ver sala →</a>
+    <span class="button button-outline">Ver sala →</span>
   @elseif($isUpcoming)
-    <button class="button button-outline" disabled>Próximamente</button>
+    <span class="button button-outline">Próximamente</span>
   @else
-    <a class="button button-outline" href="{{ route('streams.show', $stream) }}">Ver resultados →</a>
+    <span class="button button-outline">Ver resultados →</span>
   @endif
-</article>
+</a>

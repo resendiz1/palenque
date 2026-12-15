@@ -10,10 +10,14 @@ use App\Models\Movement;
 use App\Models\Setting;
 use App\Rules\ValidClabe;
 use App\Services\MovementService;
+use App\Services\OxxoQrCode;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response as PdfResponse;
 
 class AccountController extends Controller
 {
@@ -46,42 +50,65 @@ class AccountController extends Controller
         ]);
     }
 
-    public function deposit(StoreDepositRequest $request): RedirectResponse
+    public function deposit(StoreDepositRequest $request): RedirectResponse|JsonResponse
     {
         $data = $request->validated();
+        $oxxo = $this->oxxoSettings();
 
-        if ($data['method'] === 'oxxo') {
-            $oxxo = $this->oxxoSettings();
-
-            if (! $this->oxxoIsReady($oxxo)) {
-                throw ValidationException::withMessages([
-                    'method' => 'El depósito OXXO todavía no está configurado. Intenta con tarjeta.',
-                ]);
-            }
-
-            $this->movements->requestDeposit($request->user(), (float) $data['amount'], 'OXXO', [
-                'oxxo' => [
-                    'clabe' => $oxxo['clabe'],
-                    'holder' => $oxxo['holder'],
-                    'bank' => $oxxo['bank'],
-                    'ticket_path' => null,
-                ],
+        if (! $this->oxxoIsReady($oxxo)) {
+            throw ValidationException::withMessages([
+                'method' => 'El depósito todavía no está configurado.',
             ]);
-
-            return redirect()->route('account.index')
-                ->with('status', 'Solicitud OXXO generada. Realiza el pago y sube tu comprobante para completar el depósito.');
         }
 
-        $digits = preg_replace('/\D/', '', $data['card_number']) ?? '';
-
-        $this->movements->requestDeposit($request->user(), (float) $data['amount'], 'TARJETA', [
-            'holder' => $data['holder'],
-            'card_last4' => substr($digits, -4),
-            'card_expiry' => $data['card_expiry'],
+        $movement = $this->movements->requestDeposit($request->user(), (float) $data['amount'], 'OXXO', [
+            'oxxo' => [
+                'clabe' => $oxxo['clabe'],
+                'holder' => $oxxo['holder'],
+                'bank' => $oxxo['bank'],
+                'ticket_path' => null,
+            ],
         ]);
 
-        return redirect()->route('account.index')
-            ->with('status', 'Solicitud de ingreso con tarjeta registrada. Queda pendiente de aprobación administrativa.');
+        $ticketUrl = route('account.deposit.ticket', $movement);
+
+        if ($request->expectsJson()) {
+            session()->flash('status', 'Depósito registrado. Queda pendiente de aprobación administrativa.');
+
+            return response()->json([
+                'open' => $ticketUrl,
+                'reload' => true,
+            ]);
+        }
+
+        return redirect()->to($ticketUrl);
+    }
+
+    public function depositTicket(Request $request, Movement $movement): PdfResponse
+    {
+        abort_unless($movement->user_id === $request->user()->id, 403);
+        abort_unless($movement->requiresOxxoReceipt(), 404);
+
+        $oxxo = $movement->metadata['oxxo'] ?? [];
+        $settings = $this->oxxoSettings();
+        $reference = str_pad((string) $movement->id, 8, '0', STR_PAD_LEFT);
+        $amount = (float) $movement->amount;
+        $clabe = $oxxo['clabe'] ?? $settings['clabe'];
+
+        $qrPayload = implode('|', [(string) $clabe, $reference, number_format($amount, 2, '.', '')]);
+
+        $pdf = Pdf::loadView('pdf.oxxo-ticket', [
+            'movement' => $movement,
+            'clabe' => $clabe,
+            'holder' => $oxxo['holder'] ?? $settings['holder'],
+            'bank' => $oxxo['bank'] ?? $settings['bank'],
+            'reference' => $reference,
+            'amount' => $amount,
+            'qr' => OxxoQrCode::dataUri($qrPayload),
+            'issuedAt' => $movement->created_at,
+        ])->setPaper('letter');
+
+        return $pdf->stream('ficha-deposito-'.$reference.'.pdf');
     }
 
     public function uploadReceipt(StoreReceiptRequest $request, Movement $movement): RedirectResponse
@@ -98,7 +125,7 @@ class AccountController extends Controller
         $this->movements->attachDepositReceipt($movement, $request->file('ticket'));
 
         return redirect()->route('account.index')
-            ->with('status', 'Comprobante OXXO recibido. Tu depósito quedará en revisión administrativa.');
+            ->with('status', 'Comprobante recibido. Tu depósito quedará en revisión administrativa.');
     }
 
     public function withdraw(Request $request): RedirectResponse

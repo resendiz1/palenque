@@ -16,7 +16,6 @@
     <div style="width:min(480px,100%)">
       @include('partials.flash')
       @yield('content')
-      <p class="form-note" style="text-align:center;margin-top:16px">Prototipo de demostración · Sin operaciones financieras reales.</p>
     </div>
   </main>
 </div>

@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'code', 'title', 'red_participant', 'green_participant', 'start_at', 'status',
-    'platform', 'offers_open', 'embed_input', 'embed_src', 'source_href', 'result',
+    'platform', 'embed_input', 'embed_src', 'source_href', 'result',
     'commission_rate', 'created_by', 'finished_at',
 ])]
 class Stream extends Model
@@ -31,7 +31,6 @@ class Stream extends Model
             'status' => StreamStatus::class,
             'platform' => StreamPlatform::class,
             'result' => StreamResult::class,
-            'offers_open' => 'boolean',
             'commission_rate' => 'decimal:2',
             'finished_at' => 'datetime',
         ];
@@ -54,7 +53,7 @@ class Stream extends Model
 
     public function scopeLive(Builder $query): Builder
     {
-        return $query->where('status', StreamStatus::EnVivo);
+        return $query->whereIn('status', [StreamStatus::ApuestasAbiertas, StreamStatus::ConfirmandoGanador]);
     }
 
     public function scopeUpcoming(Builder $query): Builder
@@ -111,12 +110,22 @@ class Stream extends Model
 
     public function isLive(): bool
     {
-        return $this->status === StreamStatus::EnVivo;
+        return $this->status->isLive();
+    }
+
+    public function isConfirmingWinner(): bool
+    {
+        return $this->status === StreamStatus::ConfirmandoGanador;
+    }
+
+    public function isFinished(): bool
+    {
+        return $this->status === StreamStatus::Finalizada;
     }
 
     public function acceptsOffers(): bool
     {
-        return $this->status === StreamStatus::EnVivo && $this->offers_open;
+        return $this->status === StreamStatus::ApuestasAbiertas;
     }
 
     public function pendingOffersCount(?string $side = null): int

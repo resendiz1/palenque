@@ -29,7 +29,7 @@ class MovementService
             'amount' => $amount,
             'method' => $method,
             'status' => MovementStatus::Pendiente,
-            'reference' => 'Depósito vía '.$method,
+            'reference' => strtoupper($method) === 'OXXO' ? 'Depósito vía ficha' : 'Depósito vía '.$method,
             'metadata' => $metadata,
         ]);
     }
@@ -37,7 +37,7 @@ class MovementService
     public function attachDepositReceipt(Movement $movement, UploadedFile $file): void
     {
         if (! $movement->requiresOxxoReceipt()) {
-            throw ValidationException::withMessages(['ticket' => 'Este movimiento no admite comprobante OXXO.']);
+            throw ValidationException::withMessages(['ticket' => 'Este movimiento no admite comprobante de depósito.']);
         }
 
         $disk = Storage::disk('local');
@@ -90,11 +90,15 @@ class MovementService
         DB::transaction(function () use ($movement, $admin) {
             $movement = Movement::query()->whereKey($movement->id)->lockForUpdate()->first();
 
-            if ($movement->requiresOxxoReceipt() && blank($movement->oxxoTicketPath())) {
-                throw ValidationException::withMessages(['movement' => 'No se puede aprobar un depósito OXXO sin comprobante.']);
+            if ($movement->requiresOxxoReceipt() && ! $movement->hasOxxoTicket()) {
+                throw ValidationException::withMessages(['movement' => 'No se puede aprobar un depósito sin comprobante.']);
             }
 
-            if ($movement->type === MovementType::Retiro) {
+            if ($movement->type === MovementType::Premio) {
+                $stake = (float) data_get($movement->metadata, 'stake', $movement->amount);
+                $this->wallet->settlePrize($movement->user, $stake, (float) $movement->amount);
+                $status = MovementStatus::Acreditado;
+            } elseif ($movement->type === MovementType::Retiro) {
                 $this->wallet->removeHeld($movement->user, (float) $movement->amount);
                 $status = MovementStatus::Aprobado;
             } else {
@@ -120,7 +124,10 @@ class MovementService
         DB::transaction(function () use ($movement, $admin) {
             $movement = Movement::query()->whereKey($movement->id)->lockForUpdate()->first();
 
-            if ($movement->type === MovementType::Retiro) {
+            if ($movement->type === MovementType::Premio) {
+                $stake = (float) data_get($movement->metadata, 'stake', $movement->amount);
+                $this->wallet->unreserve($movement->user, $stake);
+            } elseif ($movement->type === MovementType::Retiro) {
                 $this->wallet->unreserve($movement->user, (float) $movement->amount);
             }
 

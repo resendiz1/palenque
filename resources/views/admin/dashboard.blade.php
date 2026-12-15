@@ -10,7 +10,8 @@
         default => 'status-done',
     };
     $streamBadge = fn ($status) => match ($status) {
-        \App\Enums\StreamStatus::EnVivo => 'status-open',
+        \App\Enums\StreamStatus::ApuestasAbiertas => 'status-open',
+        \App\Enums\StreamStatus::ConfirmandoGanador => 'status-review',
         \App\Enums\StreamStatus::Programada => 'status-soon',
         default => 'status-done',
     };
@@ -46,19 +47,27 @@
 
       <div class="table-wrap">
         <table class="admin-table">
-          <thead><tr><th>USUARIO</th><th>MOVIMIENTO</th><th>MONTO</th><th>ESTADO</th><th>ACCIONES</th></tr></thead>
+          <thead><tr><th>USUARIO</th><th>MOVIMIENTO</th><th>MONTO</th><th>MÉTODO</th><th>ESTADO</th><th>COMPROBANTE</th><th>ACCIONES</th></tr></thead>
           <tbody>
             @forelse($pendingMovements as $movement)
               <tr>
                 <td><b>{{ $movement->user?->displayName() ?? 'Usuario' }}</b><small>{{ $movement->user?->email }}</small></td>
                 <td><b>{{ $movement->type->label() }}</b><small>{{ $movement->created_at->format('d M, H:i') }}</small></td>
                 <td class="{{ $movement->type->isCredit() ? 'good' : 'negative' }}">{{ $movement->type->isCredit() ? '+' : '−' }}${{ number_format((float) $movement->amount, 2) }}</td>
+                <td>{{ $movement->methodLabel() ?: '—' }}</td>
                 <td><span class="{{ $statusClass($movement->status) }}">{{ $movement->status->label() }}</span></td>
                 <td>
-                  <form method="POST" action="{{ route('admin.movements.approve', $movement) }}" style="display:inline">
-                    @csrf
-                    <button class="row-action approve" type="submit">Aprobar</button>
-                  </form>
+                  @include('admin.partials.receipt-cell', ['movement' => $movement])
+                </td>
+                <td>
+                  @if($movement->requiresOxxoReceipt() && ! $movement->hasOxxoTicket())
+                    <span class="tiny-muted">Falta comprobante</span>
+                  @else
+                    <form method="POST" action="{{ route('admin.movements.approve', $movement) }}" style="display:inline">
+                      @csrf
+                      <button class="row-action approve" type="submit">Aprobar</button>
+                    </form>
+                  @endif
                   <form method="POST" action="{{ route('admin.movements.reject', $movement) }}" style="display:inline" data-confirm="¿Rechazar este movimiento?">
                     @csrf
                     <button class="row-action reject" type="submit">Rechazar</button>
@@ -66,7 +75,7 @@
                 </td>
               </tr>
             @empty
-              <tr><td colspan="5"><p class="form-note">No hay movimientos pendientes.</p></td></tr>
+              <tr><td colspan="7"><p class="form-note">No hay movimientos pendientes.</p></td></tr>
             @endforelse
           </tbody>
         </table>
@@ -95,11 +104,13 @@
       </section>
 
       <section class="panel">
-        <div class="panel-heading"><div><h3>Saldo retenido</h3><p>Importes en apuestas activas.</p></div></div>
+        <div class="panel-heading"><div><h3>Saldo retenido</h3><p>Importes en participaciones activas.</p></div></div>
         <strong style="font-size:26px">${{ number_format($kpis['retained'], 2) }}</strong>
-        <p class="form-note">Este saldo permanece retenido hasta que las apuestas se emparejan, cancelan o liquidan.</p>
+        <p class="form-note">Este saldo permanece retenido hasta que las participaciones se emparejan, cancelan o liquidan.</p>
       </section>
     </aside>
   </div>
 </div>
+
+@include('admin.partials.receipt-dialog')
 @endsection

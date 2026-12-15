@@ -6,7 +6,7 @@
 @section('content')
 <div class="page" id="historial">
   <section class="welcome">
-    <div><div class="eyebrow">PLATAFORMA</div><h1>Historial</h1><p>Registro de apuestas, premios y movimientos de saldo.</p></div>
+    <div><div class="eyebrow">PLATAFORMA</div><h1>Historial</h1><p>Registro de participaciones, premios y movimientos de saldo.</p></div>
     <a class="button button-quiet" href="{{ route('account.index') }}">◈ Ver estado de cuenta</a>
   </section>
 
@@ -14,7 +14,7 @@
     <div class="section-heading"><div><h2>Actividad reciente</h2><p>Detalle de cada operación de tu cuenta.</p></div><span class="tiny-muted">MXN</span></div>
     <div class="filters">
       <a class="filter {{ $filter === 'todos' ? 'active' : '' }}" href="{{ route('history.index') }}">Todos <b>{{ $counts['todos'] }}</b></a>
-      <a class="filter {{ $filter === 'apuestas' ? 'active' : '' }}" href="{{ route('history.index', ['type' => 'apuestas']) }}">Apuestas <b>{{ $counts['apuestas'] }}</b></a>
+      <a class="filter {{ $filter === 'apuestas' ? 'active' : '' }}" href="{{ route('history.index', ['type' => 'apuestas']) }}">Participaciones <b>{{ $counts['apuestas'] }}</b></a>
       <a class="filter {{ $filter === 'premios' ? 'active' : '' }}" href="{{ route('history.index', ['type' => 'premios']) }}">Premios <b>{{ $counts['premios'] }}</b></a>
       <a class="filter {{ $filter === 'saldos' ? 'active' : '' }}" href="{{ route('history.index', ['type' => 'saldos']) }}">Saldos <b>{{ $counts['saldos'] }}</b></a>
       <div class="filter-spacer"></div>

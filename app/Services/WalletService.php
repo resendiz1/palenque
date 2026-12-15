@@ -128,6 +128,23 @@ class WalletService
     }
 
     /**
+     * Acredita un premio aprobado: libera la apuesta retenida y suma el premio al disponible.
+     */
+    public function settlePrize(User $user, float $stake, float $payout): Wallet
+    {
+        return DB::transaction(function () use ($user, $stake, $payout) {
+            $wallet = $this->lockWallet($user);
+            $this->assertHeld($wallet, $stake);
+
+            $wallet->held_balance = round((float) $wallet->held_balance - $stake, 2);
+            $wallet->available_balance = round((float) $wallet->available_balance + $payout, 2);
+            $wallet->save();
+
+            return $wallet;
+        });
+    }
+
+    /**
      * @param  array<string, mixed>  $meta
      */
     public function credit(User $user, float $amount, MovementType $type, MovementStatus $status, array $meta = []): Movement

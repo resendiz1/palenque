@@ -51,7 +51,7 @@ class MovementController extends Controller
             'filters' => $filters,
             'pendingCount' => (clone $pending)->count(),
             'pendingAmount' => (float) (clone $pending)->sum('amount'),
-            'typeOptions' => [MovementType::Deposito, MovementType::Retiro],
+            'typeOptions' => [MovementType::Deposito, MovementType::Retiro, MovementType::Premio],
             'statusOptions' => MovementStatus::cases(),
         ]);
     }
@@ -72,10 +72,8 @@ class MovementController extends Controller
 
     public function receipt(Movement $movement): StreamedResponse
     {
-        $path = $movement->oxxoTicketPath();
+        abort_unless($movement->hasOxxoTicket(), 404);
 
-        abort_unless($path !== null && Storage::disk('local')->exists($path), 404);
-
-        return Storage::disk('local')->response($path);
+        return Storage::disk('local')->response((string) $movement->oxxoTicketPath());
     }
 }

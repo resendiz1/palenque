@@ -19,8 +19,13 @@ enum StreamResult: string
         };
     }
 
+    public function isDraw(): bool
+    {
+        return $this === self::Empate;
+    }
+
     public function isVoid(): bool
     {
-        return $this === self::Empate || $this === self::Caida;
+        return $this === self::Caida;
     }
 }

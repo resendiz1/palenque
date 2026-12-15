@@ -4,7 +4,7 @@
 
 @section('content')
 <section class="panel">
-  <div class="panel-heading"><div><h3>Iniciar sesión</h3><p>Entra para consultar transmisiones y tus apuestas.</p></div></div>
+  <div class="panel-heading"><div><h3>Iniciar sesión</h3><p>Entra para consultar transmisiones y tus participaciones.</p></div></div>
   <form method="POST" action="{{ route('login') }}" class="profile-form">
     @csrf
     <div class="form-grid" style="grid-template-columns:1fr">
