@@ -256,15 +256,12 @@ receiptDialog?.querySelectorAll('[data-close-receipt]').forEach((button) =>
 document.getElementById('copy-embed')?.addEventListener('click', async () => {
     const frame = document.getElementById('embed-frame');
     const src = frame?.getAttribute('src');
-    const toast = document.getElementById('toast');
     if (!src) return;
     const code = `<iframe src="${src}" width="100%" height="100%" style="border:none;overflow:hidden" scrolling="no" frameborder="0" allowfullscreen="true" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"></iframe>`;
     try {
         await navigator.clipboard.writeText(code);
-        if (toast) {
-            toast.textContent = 'Código embed copiado';
-            toast.classList.add('show');
-            setTimeout(() => toast.classList.remove('show'), 2800);
+        if (typeof window.showToast === 'function') {
+            window.showToast('Código embed copiado', { icon: 'settings', tone: 'success' });
         }
     } catch {
         // Silencioso si el navegador bloquea el portapapeles.

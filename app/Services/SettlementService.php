@@ -45,7 +45,7 @@ class SettlementService
             foreach ($plan['entries'] as $entry) {
                 match ($entry['outcome']) {
                     'win' => $this->registerPrize($locked, $result, $entry),
-                    'loss' => $this->lose($entry['bet']),
+                    'loss' => $this->lose($entry['bet'], $entry),
                     default => $this->refund($locked, $result, $entry),
                 };
             }
@@ -59,7 +59,7 @@ class SettlementService
     }
 
     /**
-     * @param  array{bet: Bet, outcome: string, stake: float, commission: float, payout: float}  $entry
+     * @param  array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}  $entry
      */
     private function registerPrize(Stream $stream, StreamResult $result, array $entry): void
     {
@@ -85,19 +85,46 @@ class SettlementService
                 'result' => $result->value,
                 'stream_id' => $stream->id,
                 'bet_id' => $bet->id,
+                'modality' => $bet->modality?->value,
+                'percentage' => $bet->percentage,
+                'gain' => round($entry['payout'] - $entry['stake'], 2),
             ],
         ]);
     }
 
-    private function lose(Bet $bet): void
+    /**
+     * @param  array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}  $entry
+     */
+    private function lose(Bet $bet, array $entry): void
     {
-        $this->wallet->removeHeld($bet->user, (float) $bet->amount);
+        $loss = (float) ($entry['loss'] ?? $bet->amount);
+        $refund = (float) ($entry['refund'] ?? 0.0);
+
+        if ($loss > 0) {
+            $this->wallet->removeHeld($bet->user, $loss);
+        }
+
+        if ($refund > 0) {
+            $this->wallet->release($bet->user, $refund, [
+                'bet_id' => $bet->id,
+                'stream_id' => $bet->stream_id,
+                'reference' => $bet->stream?->code.' · '.$bet->side->label().' · Devolución',
+                'method' => 'Saldo',
+                'metadata' => [
+                    'stake' => (float) $bet->amount,
+                    'loss' => $loss,
+                    'refund' => $refund,
+                    'modality' => $bet->modality?->value,
+                    'percentage' => $bet->percentage,
+                ],
+            ]);
+        }
 
         $bet->update(['status' => BetStatus::Perdida, 'payout' => 0]);
     }
 
     /**
-     * @param  array{bet: Bet, outcome: string, stake: float, commission: float, payout: float}  $entry
+     * @param  array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}  $entry
      */
     private function refund(Stream $stream, StreamResult $result, array $entry): void
     {
@@ -116,6 +143,8 @@ class SettlementService
                 'stake' => $entry['stake'],
                 'commission' => $entry['commission'],
                 'result' => $result->value,
+                'modality' => $bet->modality?->value,
+                'percentage' => $bet->percentage,
             ],
         ]);
 
@@ -124,7 +153,7 @@ class SettlementService
 
     /**
      * @return array{
-     *     entries: array<int, array{bet: Bet, outcome: string, stake: float, commission: float, payout: float}>,
+     *     entries: array<int, array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}>,
      *     totals: array{stake: float, commission: float, payout: float, refunded: float, refund_commission: float}
      * }
      */
@@ -192,7 +221,7 @@ class SettlementService
 
     /**
      * @param  array<int, Bet>  $pair
-     * @return array<int, array{bet: Bet, outcome: string, stake: float, commission: float, payout: float}>
+     * @return array<int, array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}>
      */
     private function pairEntries(StreamResult $result, array $pair, float $rate): array
     {
@@ -202,6 +231,10 @@ class SettlementService
 
         if ($result->isDraw()) {
             return array_map(function (Bet $bet) use ($rate) {
+                if ($bet->hasTerms()) {
+                    return $this->refundEntry($bet, 0.0);
+                }
+
                 $stake = (float) $bet->amount;
                 $commission = round($stake * $rate / 400, 2);
 
@@ -215,11 +248,15 @@ class SettlementService
 
         $winnerSide = $result === StreamResult::Rojo ? BetSide::Rojo : BetSide::Verde;
 
+        if ($this->pairHasTerms($pair)) {
+            return $this->termPairEntries($pair, $winnerSide);
+        }
+
         return array_map(function (Bet $bet) use ($winnerSide, $rate) {
             $stake = (float) $bet->amount;
 
             if ($bet->side !== $winnerSide) {
-                return $this->entry($bet, 'loss', $stake);
+                return $this->entry($bet, 'loss', $stake, 0.0, 0.0, $stake, 0.0);
             }
 
             $commission = round($stake * $rate / 100, 2);
@@ -230,7 +267,81 @@ class SettlementService
     }
 
     /**
-     * @return array{bet: Bet, outcome: string, stake: float, commission: float, payout: float}
+     * @param  array<int, Bet>  $pair
+     */
+    private function pairHasTerms(array $pair): bool
+    {
+        return collect($pair)->contains(fn (Bet $bet) => $bet->hasTerms());
+    }
+
+    /**
+     * @param  array<int, Bet>  $pair
+     * @return array<int, array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}>
+     */
+    private function termPairEntries(array $pair, BetSide $winnerSide): array
+    {
+        $this->assertComplementary($pair);
+
+        return array_map(function (Bet $bet) use ($winnerSide) {
+            $terms = BetCalculator::terms((string) $bet->amount, (int) $bet->percentage, $bet->modality);
+
+            if ($bet->side !== $winnerSide) {
+                return $this->entry(
+                    $bet,
+                    'loss',
+                    $terms['stake'],
+                    0.0,
+                    0.0,
+                    $terms['loss_amount'],
+                    $terms['refund'],
+                );
+            }
+
+            return $this->entry(
+                $bet,
+                'win',
+                $terms['stake'],
+                0.0,
+                $terms['payout'],
+                0.0,
+                0.0,
+            );
+        }, $pair);
+    }
+
+    /**
+     * @param  array<int, Bet>  $pair
+     */
+    private function assertComplementary(array $pair): void
+    {
+        if (count($pair) !== 2) {
+            throw ValidationException::withMessages([
+                'result' => 'La apuesta con modalidad DAR/AGARRAR no tiene contraparte válida.',
+            ]);
+        }
+
+        [$a, $b] = array_values($pair);
+
+        if (! $a->hasTerms() || ! $b->hasTerms()) {
+            throw ValidationException::withMessages([
+                'result' => 'Las apuestas emparejadas deben tener modalidad y porcentaje.',
+            ]);
+        }
+
+        $complementary = $a->side !== $b->side
+            && $a->modality === $b->modality?->opposite()
+            && (int) $a->percentage === (int) $b->percentage
+            && BetCalculator::toCents((string) $a->amount) === BetCalculator::toCents((string) $b->amount);
+
+        if (! $complementary) {
+            throw ValidationException::withMessages([
+                'result' => 'Las apuestas DAR/AGARRAR emparejadas no son complementarias.',
+            ]);
+        }
+    }
+
+    /**
+     * @return array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}
      */
     private function refundEntry(Bet $bet, float $commission = 0.0): array
     {
@@ -240,9 +351,9 @@ class SettlementService
     }
 
     /**
-     * @return array{bet: Bet, outcome: string, stake: float, commission: float, payout: float}
+     * @return array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}
      */
-    private function entry(Bet $bet, string $outcome, float $stake, float $commission = 0.0, float $payout = 0.0): array
+    private function entry(Bet $bet, string $outcome, float $stake, float $commission = 0.0, float $payout = 0.0, float $loss = 0.0, float $refund = 0.0): array
     {
         return [
             'bet' => $bet,
@@ -250,11 +361,13 @@ class SettlementService
             'stake' => $stake,
             'commission' => $commission,
             'payout' => $payout,
+            'loss' => $loss,
+            'refund' => $refund,
         ];
     }
 
     /**
-     * @param  array<int, array{bet: Bet, outcome: string, stake: float, commission: float, payout: float}>  $entries
+     * @param  array<int, array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}>  $entries
      * @return array{stake: float, commission: float, payout: float, refunded: float, refund_commission: float}
      */
     private function totals(array $entries): array
@@ -271,6 +384,10 @@ class SettlementService
             if ($entry['outcome'] === 'refund') {
                 $totals['refunded'] += $entry['payout'];
                 $totals['refund_commission'] += $entry['commission'];
+            }
+
+            if ($entry['outcome'] === 'loss' && ($entry['refund'] ?? 0) > 0) {
+                $totals['refunded'] += $entry['refund'];
             }
         }
 

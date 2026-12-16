@@ -46,6 +46,9 @@ class NewPasswordController extends Controller
             throw ValidationException::withMessages(['email' => __($status)]);
         }
 
-        return redirect()->route('login')->with('status', __($status));
+        return redirect()->route('login')
+            ->with('status', __($status))
+            ->with('status_icon', 'shield')
+            ->with('status_tone', 'success');
     }
 }

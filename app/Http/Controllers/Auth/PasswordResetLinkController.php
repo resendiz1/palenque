@@ -28,6 +28,9 @@ class PasswordResetLinkController extends Controller
             throw ValidationException::withMessages(['email' => __($status)]);
         }
 
-        return back()->with('status', __($status));
+        return back()
+            ->with('status', __($status))
+            ->with('status_icon', 'shield')
+            ->with('status_tone', 'info');
     }
 }

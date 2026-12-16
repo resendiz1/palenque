@@ -15,6 +15,7 @@
   <main class="main" style="display:flex;justify-content:center;padding:40px 16px 60px">
     <div style="width:min(480px,100%)">
       @include('partials.flash')
+      @include('partials.notifications')
       @yield('content')
     </div>
   </main>

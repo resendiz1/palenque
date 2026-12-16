@@ -19,9 +19,10 @@
         \App\Enums\StreamStatus::Finalizada => 'TRANSMISIÓN FINALIZADA',
         default => 'PRÓXIMAMENTE',
     };
-    $defaultStake = (float) ($denominations[2] ?? 500);
-    $defaultCommission = round($defaultStake * (float) $stream->commission_rate / 100, 2);
-    $defaultPrize = round($defaultStake * 2 - $defaultCommission, 2);
+    $defaultStake = 0.0;
+    $defaultPercentage = (int) ($defaultPercentage ?? 80);
+    $defaultGain = 0.0;
+    $defaultLoss = 0.0;
 @endphp
 
 @section('content')
@@ -38,7 +39,7 @@
   @if($accepts)
     <div class="phase-banner phase-live">
       <b>Jugada en curso</b>
-      <p>Las participaciones están abiertas. Elige tu lado y cubre una oferta del lado contrario.</p>
+      <p>Las participaciones están abiertas. Elige lado, modalidad y porcentaje, y cubre una oferta compatible del lado contrario.</p>
     </div>
   @elseif($isConfirming)
     <div class="phase-banner phase-confirming">
@@ -49,7 +50,7 @@
     @if($result->isDraw())
       <div class="phase-banner phase-finished">
         <b>Resultado oficial: Tablas</b>
-        <p>Se devolvieron las fichas con una comisión del 5% (2.5% por lado).</p>
+        <p>Se devolvieron las fichas de esta jugada.</p>
       </div>
     @elseif($result->isVoid())
       <div class="phase-banner phase-finished">
@@ -94,15 +95,35 @@
 
       <section class="panel offer-panel">
         <div class="panel-heading">
-          <div><h3>Ofertas para emparejar</h3><p>Selecciona una oferta del lado contrario para cubrir las mismas fichas.</p></div>
+          <div><h3>Ofertas para emparejar</h3><p>Selecciona una oferta compatible del lado contrario. La contraparte cubre la misma modalidad inversa, porcentaje y monto.</p></div>
           <span class="tiny-muted">{{ $offers->count() }} disponibles</span>
         </div>
         @forelse($offers as $offer)
+          @php
+              $offerTerms = $offer->terms();
+              $coverModality = $offer->modality?->opposite();
+              $coverTerms = ($coverModality && $offer->percentage !== null)
+                  ? \App\Services\BetCalculator::terms((string) $offer->amount, (int) $offer->percentage, $coverModality)
+                  : null;
+          @endphp
           <div class="offer-row">
             <div class="bet-icon {{ $offer->side === \App\Enums\BetSide::Rojo ? 'a-icon' : 'b-icon' }}">{{ $offer->side === \App\Enums\BetSide::Rojo ? 'R' : 'V' }}</div>
             <div class="offer-detail">
               <b>{{ $offer->user_id === auth()->id() ? 'Tu oferta' : \Illuminate\Support\Str::of($offer->user?->name ?? 'Usuario')->before(' ').'•••' }}</b>
-              <small>Busca contraparte · {{ $offer->side->label() }}</small>
+              <small>
+                {{ $offer->side->label() }}
+                @if($offerTerms)
+                  · {{ $offer->modality->label() }} {{ $offer->percentage }}%
+                @else
+                  · Sin modalidad
+                @endif
+                · {{ $chip($offer->amount) }}
+              </small>
+              @if($coverTerms && $coverModality)
+                <small>Al cubrir: {{ $coverModality->label() }} {{ $offer->percentage }}% · ganas {{ $chip($coverTerms['win_profit']) }} / pierdes {{ $chip($coverTerms['loss_amount']) }}</small>
+              @else
+                <small>Al cubrir: apuesta clásica por {{ $chip($offer->amount) }} del lado contrario.</small>
+              @endif
             </div>
             <strong>{{ $chip($offer->amount) }}</strong>
             @if($isAdmin)
@@ -131,11 +152,21 @@
         <div class="panel-heading"><div><h3>Mis participaciones en esta sala</h3><p>Ofertas y emparejamientos activos.</p></div></div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>LADO</th><th>FICHAS</th><th>ESTADO</th><th></th></tr></thead>
+            <thead><tr><th>LADO</th><th>MODALIDAD</th><th>FICHAS</th><th>ESTADO</th><th></th></tr></thead>
             <tbody>
               @foreach($myActiveBets as $bet)
+                @php $betTerms = $bet->terms(); @endphp
                 <tr>
                   <td><span class="bet-icon {{ $bet->side === \App\Enums\BetSide::Rojo ? 'a-icon' : 'b-icon' }}">{{ $bet->side === \App\Enums\BetSide::Rojo ? 'R' : 'V' }}</span> {{ $bet->side->label() }}</td>
+                  <td>
+                    @if($betTerms)
+                      <b>{{ $bet->modality->label() }} {{ $bet->percentage }}%</b>
+                      <small>Gana {{ $chip($betTerms['win_profit']) }} / pierde {{ $chip($betTerms['loss_amount']) }}</small>
+                    @else
+                      <b>Sin modalidad</b>
+                      <small>Apuesta clásica</small>
+                    @endif
+                  </td>
                   <td>{{ $chip($bet->amount) }}</td>
                   <td><span class="{{ $bet->status === \App\Enums\BetStatus::Emparejada ? 'status-open' : 'status-review' }}">{{ $bet->status->label() }}</span></td>
                   <td>
@@ -190,9 +221,9 @@
 
         <section class="panel create-offer">
           <h3>Crear una oferta</h3>
-          <p>Elige un lado y una denominación. Tu crédito quedaría retenido mientras esperas una contraparte.</p>
+          <p>Elige lado y, si quieres, una modalidad DAR/AGARRAR con porcentaje. Sin modalidad la apuesta será clásica. El monto base se retiene mientras esperas una contraparte compatible.</p>
           @if($accepts)
-            <form id="offer-form" method="POST" action="{{ route('bets.store', $stream) }}" data-unit="chips" data-commission-rate="{{ (float) $stream->commission_rate }}">
+            <form id="offer-form" method="POST" action="{{ route('bets.store', $stream) }}" data-unit="chips" data-commission-rate="{{ (float) $stream->commission_rate }}" data-available="{{ (float) $wallet->available_balance }}">
               @csrf
               <label>Selecciona tu lado</label>
               <div class="choose-side">
@@ -200,18 +231,45 @@
                 <button type="button" class="side-choice side-verde" data-side="verde">VERDE</button>
               </div>
               <input type="hidden" name="side" value="rojo">
-              <label>Fichas de la oferta</label>
+
+              <label>Modalidad</label>
+              <div class="modality-grid" data-modality-group>
+                <button type="button" class="selected" data-modality="">Sin modalidad</button>
+                <button type="button" data-modality="dar">DAR</button>
+                <button type="button" data-modality="agarra">AGARRAR</button>
+              </div>
+              <input type="hidden" name="modality" value="">
+
+              <div data-term-fields>
+                <label for="offer-percentage">Porcentaje</label>
+                <select id="offer-percentage" class="form-control" name="percentage" data-percentage>
+                  @foreach($percentages as $percentage)
+                    <option value="{{ $percentage }}" @selected($percentage === $defaultPercentage)>{{ $percentage }}%</option>
+                  @endforeach
+                </select>
+              </div>
+
+              <label for="offer-amount">Monto base</label>
+              <input id="offer-amount" class="form-control" type="number" min="1" step="0.01" inputmode="decimal" name="amount" data-amount value="" readonly required aria-describedby="offer-amount-help">
               <div class="denom-grid">
                 @foreach($denominations as $denomination)
-                  <button type="button" data-value="{{ $denomination }}" class="{{ $loop->index === 2 ? 'selected' : '' }}">{{ $chip($denomination) }}</button>
+                  <button type="button" data-value="{{ $denomination }}">{{ $chip($denomination) }}</button>
                 @endforeach
               </div>
-              <input type="hidden" name="amount" data-amount value="{{ $denominations[2] ?? 500 }}">
-              <div class="offer-summary"><span>Fichas seleccionadas</span><b data-summary-amount>{{ $chip($denominations[2] ?? 500) }}</b></div>
-              <div class="offer-summary"><span>Comisión (5% por lado)</span><b data-summary-commission>{{ $chip($defaultCommission) }}</b></div>
-              <div class="offer-summary"><span>Premio estimado si ganas</span><b data-summary-prize>{{ $chip($defaultPrize) }}</b></div>
-              <button class="button button-primary full" type="submit">Crear oferta</button>
-              <small class="form-note">La comisión es 5% de cada lado (10% de tu participación). Premio = fichas × 2 − comisión. Las fichas se retienen hasta que se emparejen o canceles.</small>
+              <div class="denom-toolbar">
+                <small id="offer-amount-help">Suma fichas con los botones.</small>
+                <button type="button" class="clear-amount" data-clear-amount disabled>Limpiar monto</button>
+              </div>
+
+              <div class="offer-summary"><span>Modalidad seleccionada</span><b data-summary-modality>Sin modalidad</b></div>
+              <div class="offer-summary" data-summary-row-percentage hidden><span>Porcentaje</span><b data-summary-percentage>{{ $defaultPercentage }}%</b></div>
+              <div class="offer-summary"><span>Monto base</span><b data-summary-amount>{{ $chip($defaultStake) }}</b></div>
+              <div class="offer-summary" data-summary-row-gain hidden><span>Ganancia potencial</span><b data-summary-gain>{{ $chip($defaultGain) }}</b></div>
+              <div class="offer-summary" data-summary-row-loss hidden><span>Pérdida potencial</span><b data-summary-loss>{{ $chip($defaultLoss) }}</b></div>
+              <div class="offer-summary" data-summary-row-commission><span>Comisión (5% por lado)</span><b data-summary-commission>{{ $chip(round($defaultStake * (float) $stream->commission_rate / 100, 2)) }}</b></div>
+              <div class="offer-summary" data-summary-row-prize><span>Premio estimado si ganas</span><b data-summary-prize>{{ $chip(round($defaultStake * 2 - ($defaultStake * (float) $stream->commission_rate / 100), 2)) }}</b></div>
+              <button class="button button-primary full" type="submit" disabled>Crear oferta</button>
+              <small class="form-note" data-summary-note>Sin modalidad: apuesta clásica con comisión. DAR: ganas el porcentaje del monto y pierdes el 100%. AGARRAR: ganas el 100% y pierdes solo el porcentaje.</small>
             </form>
           @elseif($isConfirming)
             <p class="form-note">Confirmando ganador… el ganador aparecerá pronto. Las participaciones están cerradas.</p>
@@ -226,10 +284,11 @@
       <section class="panel" id="reglas">
         <h3>Reglas de esta sala</h3>
         <ul class="rules">
-          <li>El emparejamiento requiere las mismas fichas en el lado contrario.</li>
-          <li>El crédito se mantiene retenido mientras la oferta está activa.</li>
-          <li>La comisión es 5% de cada lado (10% de la participación del ganador). El premio es fichas × 2 menos la comisión.</li>
-          <li>En tablas se devuelve la participación menos una comisión del 5% (2.5% por lado). En caída se devuelven las fichas sin comisión.</li>
+          <li>Sin modalidad: aplica la apuesta clásica por fichas del lado contrario.</li>
+          <li>Con modalidad: el emparejamiento requiere lado contrario, modalidad contraria (DAR/AGARRAR), mismo porcentaje y mismo monto.</li>
+          <li>DAR: si ganas obtienes el porcentaje seleccionado del monto base; si pierdes, pierdes el 100% del monto base.</li>
+          <li>AGARRAR: si ganas obtienes el 100% del monto base; si pierdes, pierdes solo el porcentaje seleccionado.</li>
+          <li>El monto base se mantiene retenido mientras la oferta está activa. En tablas/caída se aplican las reglas de la jugada.</li>
         </ul>
       </section>
     </aside>

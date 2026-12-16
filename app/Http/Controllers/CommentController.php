@@ -29,7 +29,10 @@ class CommentController extends Controller
             return response()->json($this->payload($stream), 201);
         }
 
-        return redirect()->route('streams.show', $stream)->with('status', 'Comentario publicado.');
+        return redirect()->route('streams.show', $stream)
+            ->with('status', 'Comentario publicado.')
+            ->with('status_icon', 'comment')
+            ->with('status_tone', 'success');
     }
 
     /**

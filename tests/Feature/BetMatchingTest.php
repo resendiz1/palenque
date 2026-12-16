@@ -80,6 +80,16 @@ it('rejects offers that are not a configured denomination', function () {
         ->toThrow(ValidationException::class);
 });
 
+it('accepts classic offers built from summed chip denominations', function () {
+    $stream = Stream::factory()->live()->create();
+    $user = makeUserWithWallet();
+
+    $offer = app(BetService::class)->createOffer($user, $stream, BetSide::Rojo, 300);
+
+    expect((float) $offer->amount)->toBe(300.0)
+        ->and((float) $user->wallet->fresh()->held_balance)->toBe(300.0);
+});
+
 it('rejects offers on a stream that is not live', function () {
     $stream = Stream::factory()->create();
     $user = makeUserWithWallet();

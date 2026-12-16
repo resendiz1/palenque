@@ -48,7 +48,10 @@ class ProfileController extends Controller
             'bio' => $data['bio'] ?? null,
         ])->save();
 
-        return redirect()->route('profile.edit')->with('status', 'Datos personales actualizados.');
+        return redirect()->route('profile.edit')
+            ->with('status', 'Datos personales actualizados.')
+            ->with('status_icon', 'user')
+            ->with('status_tone', 'success');
     }
 
     public function updatePassword(Request $request): RedirectResponse
@@ -62,7 +65,10 @@ class ProfileController extends Controller
             'password' => $data['password'],
         ])->save();
 
-        return redirect()->route('profile.edit')->with('status', 'Contraseña actualizada correctamente.');
+        return redirect()->route('profile.edit')
+            ->with('status', 'Contraseña actualizada correctamente.')
+            ->with('status_icon', 'shield')
+            ->with('status_tone', 'success');
     }
 
     public function updateNotifications(Request $request): RedirectResponse
@@ -74,7 +80,10 @@ class ProfileController extends Controller
             'notify_promos' => $request->boolean('notify_promos'),
         ])->save();
 
-        return redirect()->route('profile.edit')->with('status', 'Preferencias de notificación guardadas.');
+        return redirect()->route('profile.edit')
+            ->with('status', 'Preferencias de notificación guardadas.')
+            ->with('status_icon', 'settings')
+            ->with('status_tone', 'success');
     }
 
     public function updateAvatar(Request $request): RedirectResponse
@@ -92,6 +101,9 @@ class ProfileController extends Controller
         $path = $request->file('avatar')->store('avatars', 'public');
         $user->forceFill(['avatar_path' => $path])->save();
 
-        return redirect()->route('profile.edit')->with('status', 'Foto de perfil actualizada.');
+        return redirect()->route('profile.edit')
+            ->with('status', 'Foto de perfil actualizada.')
+            ->with('status_icon', 'user')
+            ->with('status_tone', 'success');
     }
 }

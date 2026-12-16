@@ -132,7 +132,10 @@ class UserController extends Controller
             'identity' => 'identidad',
         };
 
-        return back()->with('status', 'Verificación de '.$label.' registrada.');
+        return back()
+            ->with('status', 'Verificación de '.$label.' registrada.')
+            ->with('status_icon', 'user')
+            ->with('status_tone', 'success');
     }
 
     public function adjust(Request $request, User $user): RedirectResponse
@@ -144,6 +147,9 @@ class UserController extends Controller
 
         $this->movements->adjust($user, (float) $data['amount'], $data['concept'], $request->user('admin'));
 
-        return back()->with('status', 'Ajuste de saldo registrado.');
+        return back()
+            ->with('status', 'Ajuste de saldo registrado.')
+            ->with('status_icon', 'money')
+            ->with('status_tone', 'success');
     }
 }

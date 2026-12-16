@@ -33,12 +33,21 @@
     <div class="panel-heading"><div><h3>Mis participaciones</h3><p>Emparejamientos directos por las mismas fichas.</p></div><span class="tiny-muted">{{ $bets->count() }} registros</span></div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>JUGADA</th><th>LADO</th><th>FICHAS</th><th>ESTADO</th><th>PREMIO</th><th></th></tr></thead>
+        <thead><tr><th>JUGADA</th><th>LADO</th><th>MODALIDAD</th><th>FICHAS</th><th>ESTADO</th><th>PREMIO</th><th></th></tr></thead>
         <tbody>
           @forelse($bets as $bet)
+            @php $terms = $bet->terms(); @endphp
             <tr>
               <td><b>{{ $bet->stream?->code }} · {{ $bet->stream?->title }}</b><small>{{ $bet->created_at->format('d M, H:i') }}</small></td>
               <td><span class="bet-icon {{ $bet->side === \App\Enums\BetSide::Rojo ? 'a-icon' : 'b-icon' }}">{{ $bet->side === \App\Enums\BetSide::Rojo ? 'R' : 'V' }}</span> {{ $bet->side->label() }}</td>
+              <td>
+                @if($terms)
+                  <b>{{ $bet->modality->label() }} {{ $bet->percentage }}%</b>
+                  <small>Gana {{ $chip($terms['win_profit']) }} / pierde {{ $chip($terms['loss_amount']) }}</small>
+                @else
+                  —
+                @endif
+              </td>
               <td>{{ $chip($bet->amount) }}</td>
               <td><span class="{{ $statusClasses[$bet->status->value] ?? 'status-soon' }}">{{ $bet->status->label() }}</span></td>
               <td>{{ $bet->payout !== null ? $chip($bet->payout) : '—' }}</td>
@@ -49,7 +58,7 @@
               </td>
             </tr>
           @empty
-            <tr><td colspan="6"><p class="form-note">Todavía no has realizado participaciones. Explora las transmisiones disponibles.</p></td></tr>
+            <tr><td colspan="7"><p class="form-note">Todavía no has realizado participaciones. Explora las transmisiones disponibles.</p></td></tr>
           @endforelse
         </tbody>
       </table>

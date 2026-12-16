@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\BetModality;
 use App\Enums\BetSide;
 use App\Enums\BetStatus;
+use App\Services\BetCalculator;
 use Database\Factories\BetFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['stream_id', 'user_id', 'side', 'amount', 'status', 'matched_bet_id', 'payout'])]
+#[Fillable(['stream_id', 'user_id', 'side', 'modality', 'percentage', 'amount', 'status', 'matched_bet_id', 'payout'])]
 class Bet extends Model
 {
     /** @use HasFactory<BetFactory> */
@@ -21,6 +23,8 @@ class Bet extends Model
     {
         return [
             'side' => BetSide::class,
+            'modality' => BetModality::class,
+            'percentage' => 'integer',
             'status' => BetStatus::class,
             'amount' => 'decimal:2',
             'payout' => 'decimal:2',
@@ -50,5 +54,19 @@ class Bet extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->whereIn('status', [BetStatus::Pendiente, BetStatus::Emparejada]);
+    }
+
+    public function hasTerms(): bool
+    {
+        return $this->modality !== null && $this->percentage !== null;
+    }
+
+    public function terms(): ?array
+    {
+        if (! $this->hasTerms()) {
+            return null;
+        }
+
+        return BetCalculator::terms((string) $this->amount, (int) $this->percentage, $this->modality);
     }
 }

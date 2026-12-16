@@ -60,14 +60,20 @@ class MovementController extends Controller
     {
         $this->movements->approve($movement, $request->user('admin'));
 
-        return back()->with('status', 'Movimiento aprobado y saldo actualizado.');
+        return back()
+            ->with('status', 'Movimiento aprobado y saldo actualizado.')
+            ->with('status_icon', 'money')
+            ->with('status_tone', 'success');
     }
 
     public function reject(Request $request, Movement $movement): RedirectResponse
     {
         $this->movements->reject($movement, $request->user('admin'));
 
-        return back()->with('status', 'Movimiento rechazado.');
+        return back()
+            ->with('status', 'Movimiento rechazado.')
+            ->with('status_icon', 'money')
+            ->with('status_tone', 'danger');
     }
 
     public function receipt(Movement $movement): StreamedResponse

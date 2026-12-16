@@ -125,7 +125,9 @@ class AccountController extends Controller
         $this->movements->attachDepositReceipt($movement, $request->file('ticket'));
 
         return redirect()->route('account.index')
-            ->with('status', 'Comprobante recibido. Tu depósito quedará en revisión administrativa.');
+            ->with('status', 'Comprobante recibido. Tu depósito quedará en revisión administrativa.')
+            ->with('status_icon', 'money')
+            ->with('status_tone', 'warning');
     }
 
     public function withdraw(Request $request): RedirectResponse
@@ -152,7 +154,9 @@ class AccountController extends Controller
         );
 
         return redirect()->route('account.index')
-            ->with('status', 'Solicitud de retiro registrada. El importe quedó retenido hasta su aprobación.');
+            ->with('status', 'Solicitud de retiro registrada. El importe quedó retenido hasta su aprobación.')
+            ->with('status_icon', 'money')
+            ->with('status_tone', 'warning');
     }
 
     /**

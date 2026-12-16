@@ -45,6 +45,8 @@ class ResultController extends Controller
         $this->settlement->confirm($stream, StreamResult::from($data['result']));
 
         return redirect()->route('admin.streams.index', ['stream' => $stream->id])
-            ->with('status', 'Ganador confirmado. Los premios quedaron pendientes de aprobación.');
+            ->with('status', 'Ganador confirmado. Los premios quedaron pendientes de aprobación.')
+            ->with('status_icon', 'stream')
+            ->with('status_tone', 'success');
     }
 }

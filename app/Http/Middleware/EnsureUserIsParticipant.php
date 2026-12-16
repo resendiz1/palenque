@@ -13,7 +13,9 @@ class EnsureUserIsParticipant
     {
         if (Auth::guard('admin')->check()) {
             return redirect()->route('admin.dashboard')
-                ->with('status', 'La consola de administración es de solo lectura para la plataforma.');
+                ->with('status', 'La consola de administración es de solo lectura para la plataforma.')
+                ->with('status_icon', 'shield')
+                ->with('status_tone', 'warning');
         }
 
         return $next($request);

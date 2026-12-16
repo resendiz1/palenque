@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BetModality;
 use App\Enums\BetSide;
 use App\Enums\BetStatus;
 use App\Models\Bet;
@@ -14,22 +15,24 @@ class BetService
 {
     public function __construct(private readonly WalletService $wallet) {}
 
-    public function createOffer(User $user, Stream $stream, BetSide $side, float $amount): Bet
+    public function createOffer(User $user, Stream $stream, BetSide $side, float|string $amount, ?BetModality $modality = null, ?int $percentage = null): Bet
     {
         $this->assertStreamAccepts($stream);
-        $this->assertAmount($amount);
-        $reference = $stream->code.' · '.$side->label();
+        $terms = $this->normalizeTerms($amount, $modality, $percentage);
+        $reference = $stream->code.' · '.$side->label().($terms['modality'] ? ' · '.$terms['modality']->label().($terms['percentage']).'%' : '');
 
-        return DB::transaction(function () use ($user, $stream, $side, $amount, $reference) {
+        return DB::transaction(function () use ($user, $stream, $side, $terms, $reference) {
             $bet = Bet::query()->create([
                 'stream_id' => $stream->id,
                 'user_id' => $user->id,
                 'side' => $side,
-                'amount' => $amount,
+                'modality' => $terms['modality']?->value,
+                'percentage' => $terms['percentage'],
+                'amount' => $terms['amount'],
                 'status' => BetStatus::Pendiente,
             ]);
 
-            $this->wallet->hold($user, $amount, [
+            $this->wallet->hold($user, $terms['amount'], [
                 'bet_id' => $bet->id,
                 'stream_id' => $stream->id,
                 'reference' => $reference,
@@ -56,7 +59,7 @@ class BetService
 
         $this->assertStreamAccepts($offer->stream);
 
-        $reference = $offer->stream->code.' · '.$offer->side->opposite()->label();
+        $reference = $offer->stream->code.' · '.$offer->side->opposite()->label().($offer->modality ? ' · '.$offer->modality->opposite()->label().$offer->percentage.'%' : '');
 
         return DB::transaction(function () use ($user, $offer, $reference) {
             $locked = Bet::query()->whereKey($offer->id)->lockForUpdate()->first();
@@ -69,6 +72,8 @@ class BetService
                 'stream_id' => $locked->stream_id,
                 'user_id' => $user->id,
                 'side' => $locked->side->opposite(),
+                'modality' => $locked->modality?->opposite()?->value,
+                'percentage' => $locked->percentage,
                 'amount' => $locked->amount,
                 'status' => BetStatus::Emparejada,
                 'matched_bet_id' => $locked->id,
@@ -114,16 +119,22 @@ class BetService
 
     private function tryAutoMatch(Bet $bet): void
     {
-        $candidate = Bet::query()
+        $query = Bet::query()
             ->where('stream_id', $bet->stream_id)
             ->where('side', $bet->side->opposite()->value)
             ->where('status', BetStatus::Pendiente->value)
             ->where('amount', $bet->amount)
             ->where('user_id', '!=', $bet->user_id)
-            ->whereKeyNot($bet->id)
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->first();
+            ->whereKeyNot($bet->id);
+
+        if ($bet->modality !== null && $bet->percentage !== null) {
+            $query->where('modality', $bet->modality->opposite()->value)
+                ->where('percentage', $bet->percentage);
+        } else {
+            $query->whereNull('modality')->whereNull('percentage');
+        }
+
+        $candidate = $query->orderBy('id')->lockForUpdate()->first();
 
         if ($candidate === null) {
             return;
@@ -149,14 +160,49 @@ class BetService
         }
     }
 
-    private function assertAmount(float $amount): void
+    /**
+     * @return array{amount: float, modality: ?BetModality, percentage: ?int}
+     */
+    private function normalizeTerms(float|string $amount, ?BetModality $modality, ?int $percentage): array
     {
-        $denominations = array_map('floatval', config('derbys.denominations', [100, 200, 500, 1000]));
+        $hasModality = $modality !== null;
+        $hasPercentage = $percentage !== null;
 
-        if (! in_array(round($amount, 2), $denominations, true)) {
+        if ($hasModality xor $hasPercentage) {
             throw ValidationException::withMessages([
-                'amount' => 'Selecciona un importe válido de las fichas disponibles.',
+                'modality' => 'Debes seleccionar modalidad y porcentaje.',
             ]);
         }
+
+        $cents = BetCalculator::toCents($amount);
+
+        if ($cents <= 0) {
+            throw ValidationException::withMessages([
+                'amount' => 'El monto debe ser mayor a cero.',
+            ]);
+        }
+
+        $denominations = array_map('floatval', config('derbys.denominations', [100, 200, 500, 1000]));
+        $unitCents = BetCalculator::toCents((string) min($denominations));
+
+        if ($unitCents <= 0 || $cents % $unitCents !== 0) {
+            throw ValidationException::withMessages([
+                'amount' => 'El monto debe formarse con las fichas disponibles.',
+            ]);
+        }
+
+        $normalizedAmount = BetCalculator::fromCents($cents);
+
+        if (! $hasModality) {
+            return ['amount' => $normalizedAmount, 'modality' => null, 'percentage' => null];
+        }
+
+        BetCalculator::assertPercentage($percentage);
+
+        return [
+            'amount' => $normalizedAmount,
+            'modality' => $modality,
+            'percentage' => $percentage,
+        ];
     }
 }

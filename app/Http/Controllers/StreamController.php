@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\BetModality;
 use App\Enums\BetStatus;
 use App\Enums\StreamStatus;
 use App\Models\Admin;
@@ -67,6 +68,8 @@ class StreamController extends Controller
                 ->get();
         }
 
+        $defaultPercentage = 80;
+
         return view('streams.show', [
             'stream' => $stream,
             'offers' => $offers,
@@ -74,6 +77,8 @@ class StreamController extends Controller
             'myActiveBets' => $myActiveBets,
             'isAdmin' => $isAdmin,
             'denominations' => config('derbys.denominations'),
+            'percentages' => range(BetModality::minPercentage(), BetModality::maxPercentage(), 10),
+            'defaultPercentage' => $defaultPercentage,
         ]);
     }
 }

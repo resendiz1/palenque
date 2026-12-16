@@ -76,7 +76,10 @@ class TwoFactorSetupController extends Controller
         $user->two_factor_recovery_codes = $codes;
         $user->save();
 
-        return redirect()->route('two-factor.setup')->with('status', '2fa-enabled');
+        return redirect()->route('two-factor.setup')
+            ->with('status', '2fa-enabled')
+            ->with('status_icon', 'shield')
+            ->with('status_tone', 'success');
     }
 
     public function destroy(Request $request): RedirectResponse
@@ -91,7 +94,10 @@ class TwoFactorSetupController extends Controller
         $user->two_factor_confirmed_at = null;
         $user->save();
 
-        return redirect()->route('profile.edit')->with('status', '2fa-disabled');
+        return redirect()->route('profile.edit')
+            ->with('status', '2fa-disabled')
+            ->with('status_icon', 'shield')
+            ->with('status_tone', 'warning');
     }
 
     public function regenerateRecoveryCodes(Request $request): RedirectResponse
@@ -109,6 +115,9 @@ class TwoFactorSetupController extends Controller
         $user->two_factor_recovery_codes = $codes;
         $user->save();
 
-        return redirect()->route('two-factor.setup')->with('status', 'recovery-regenerated');
+        return redirect()->route('two-factor.setup')
+            ->with('status', 'recovery-regenerated')
+            ->with('status_icon', 'shield')
+            ->with('status_tone', 'warning');
     }
 }

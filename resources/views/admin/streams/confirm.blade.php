@@ -56,21 +56,23 @@
       </div>
     @endif
 
-    <div class="panel-heading" style="margin-top:8px"><div><h3>Ganadores</h3><p>Comisión y premio calculados sobre la participación del ganador.</p></div><span class="tiny-muted">{{ $winners->count() }} premios</span></div>
+    <div class="panel-heading" style="margin-top:8px"><div><h3>Ganadores</h3><p>Premio calculado según la modalidad y el porcentaje de cada participación.</p></div><span class="tiny-muted">{{ $winners->count() }} premios</span></div>
     <div class="table-wrap">
       <table class="admin-table">
-        <thead><tr><th>GANADOR</th><th>LADO</th><th>FICHAS APOSTADAS</th><th>COMISIÓN</th><th>PREMIO</th></tr></thead>
+        <thead><tr><th>GANADOR</th><th>LADO</th><th>MODALIDAD</th><th>FICHAS</th><th>COMISIÓN</th><th>PREMIO</th></tr></thead>
         <tbody>
           @forelse($winners as $entry)
+            @php $bet = $entry['bet']; @endphp
             <tr>
-              <td><b>{{ $entry['bet']->user?->displayName() ?? 'Usuario' }}</b><small>{{ $entry['bet']->user?->email }}</small></td>
-              <td><span class="bet-icon {{ $entry['bet']->side === \App\Enums\BetSide::Rojo ? 'a-icon' : 'b-icon' }}">{{ $entry['bet']->side === \App\Enums\BetSide::Rojo ? 'R' : 'V' }}</span> {{ $entry['bet']->side->label() }}</td>
+              <td><b>{{ $bet->user?->displayName() ?? 'Usuario' }}</b><small>{{ $bet->user?->email }}</small></td>
+              <td><span class="bet-icon {{ $bet->side === \App\Enums\BetSide::Rojo ? 'a-icon' : 'b-icon' }}">{{ $bet->side === \App\Enums\BetSide::Rojo ? 'R' : 'V' }}</span> {{ $bet->side->label() }}</td>
+              <td>{{ $bet->modality ? $bet->modality->label().' '.$bet->percentage.'%' : 'Clásica' }}</td>
               <td>{{ $chip($entry['stake']) }}</td>
               <td class="negative">−{{ $chip($entry['commission']) }}</td>
               <td class="good">+{{ $chip($entry['payout']) }}</td>
             </tr>
           @empty
-            <tr><td colspan="5"><p class="form-note">No hay participaciones ganadoras para este resultado.</p></td></tr>
+            <tr><td colspan="6"><p class="form-note">No hay participaciones ganadoras para este resultado.</p></td></tr>
           @endforelse
         </tbody>
       </table>
@@ -90,15 +92,17 @@
     </div>
 
     @if($result->isDraw() && $refunds->isNotEmpty())
-      <div class="panel-heading" style="margin-top:8px"><div><h3>Desglose de tablas</h3><p>Comisión del 2.5% sobre la participación de cada lado.</p></div><span class="tiny-muted">{{ $refunds->count() }} reembolsos</span></div>
+      <div class="panel-heading" style="margin-top:8px"><div><h3>Desglose de tablas</h3><p>Reembolsos de la jugada según la modalidad registrada.</p></div><span class="tiny-muted">{{ $refunds->count() }} reembolsos</span></div>
       <div class="table-wrap">
         <table class="admin-table">
-          <thead><tr><th>USUARIO</th><th>LADO</th><th>PARTICIPACIÓN</th><th>COMISIÓN</th><th>REEMBOLSO</th></tr></thead>
+          <thead><tr><th>USUARIO</th><th>LADO</th><th>MODALIDAD</th><th>PARTICIPACIÓN</th><th>COMISIÓN</th><th>REEMBOLSO</th></tr></thead>
           <tbody>
             @foreach($refunds as $entry)
+              @php $bet = $entry['bet']; @endphp
               <tr>
-                <td><b>{{ $entry['bet']->user?->displayName() ?? 'Usuario' }}</b><small>{{ $entry['bet']->user?->email }}</small></td>
-                <td><span class="bet-icon {{ $entry['bet']->side === \App\Enums\BetSide::Rojo ? 'a-icon' : 'b-icon' }}">{{ $entry['bet']->side === \App\Enums\BetSide::Rojo ? 'R' : 'V' }}</span> {{ $entry['bet']->side->label() }}</td>
+                <td><b>{{ $bet->user?->displayName() ?? 'Usuario' }}</b><small>{{ $bet->user?->email }}</small></td>
+                <td><span class="bet-icon {{ $bet->side === \App\Enums\BetSide::Rojo ? 'a-icon' : 'b-icon' }}">{{ $bet->side === \App\Enums\BetSide::Rojo ? 'R' : 'V' }}</span> {{ $bet->side->label() }}</td>
+                <td>{{ $bet->modality ? $bet->modality->label().' '.$bet->percentage.'%' : 'Clásica' }}</td>
                 <td>{{ $chip($entry['stake']) }}</td>
                 <td class="negative">−{{ $chip($entry['commission']) }}</td>
                 <td class="good">+{{ $chip($entry['payout']) }}</td>

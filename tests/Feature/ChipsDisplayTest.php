@@ -49,3 +49,20 @@ it('shows bet amounts in chips on the admin user page', function () {
         ->assertOk()
         ->assertSee('500 fichas');
 });
+
+it('builds the base amount from chip buttons in the room', function () {
+    $user = makeUserWithWallet(1000);
+    $stream = Stream::factory()->live()->create();
+
+    $response = $this->actingAs($user)
+        ->get(route('streams.show', $stream));
+
+    $response->assertOk()
+        ->assertSee('id="offer-amount"', false)
+        ->assertSee('readonly', false)
+        ->assertSee('value=""', false)
+        ->assertSee('data-clear-amount', false)
+        ->assertSee('Limpiar monto', false)
+        ->assertSee('Suma fichas con los botones.', false)
+        ->assertDontSee('data-value="500" class="selected"', false);
+});

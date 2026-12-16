@@ -71,7 +71,10 @@ class StreamController extends Controller
             'created_by' => $request->user('admin')->id,
         ]);
 
-        return back()->with('status', 'Transmisión creada correctamente.');
+        return back()
+            ->with('status', 'Transmisión creada correctamente.')
+            ->with('status_icon', 'stream')
+            ->with('status_tone', 'success');
     }
 
     public function update(Request $request, Stream $stream): RedirectResponse
@@ -96,7 +99,9 @@ class StreamController extends Controller
         ]);
 
         return redirect()->route('admin.streams.index', ['stream' => $stream->id])
-            ->with('status', 'Transmisión actualizada.');
+            ->with('status', 'Transmisión actualizada.')
+            ->with('status_icon', 'stream')
+            ->with('status_tone', 'success');
     }
 
     public function publish(Stream $stream): RedirectResponse
@@ -114,7 +119,10 @@ class StreamController extends Controller
             'start_at' => $stream->start_at ?? now(),
         ]);
 
-        return back()->with('status', 'Transmisión publicada. Las participaciones están abiertas.');
+        return back()
+            ->with('status', 'Transmisión publicada. Las participaciones están abiertas.')
+            ->with('status_icon', 'stream')
+            ->with('status_tone', 'success');
     }
 
     public function closeOffers(Stream $stream): RedirectResponse
@@ -125,14 +133,20 @@ class StreamController extends Controller
 
         $stream->update(['status' => StreamStatus::ConfirmandoGanador]);
 
-        return back()->with('status', 'Participaciones cerradas. Confirma el ganador para publicar el resultado.');
+        return back()
+            ->with('status', 'Participaciones cerradas. Confirma el ganador para publicar el resultado.')
+            ->with('status_icon', 'stream')
+            ->with('status_tone', 'warning');
     }
 
     public function destroy(Stream $stream): RedirectResponse
     {
         $stream->delete();
 
-        return redirect()->route('admin.streams.index')->with('status', 'Transmisión eliminada.');
+        return redirect()->route('admin.streams.index')
+            ->with('status', 'Transmisión eliminada.')
+            ->with('status_icon', 'stream')
+            ->with('status_tone', 'success');
     }
 
     public function preview(Request $request): JsonResponse
