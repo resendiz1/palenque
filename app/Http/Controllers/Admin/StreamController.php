@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\BetSide;
 use App\Enums\MovementStatus;
 use App\Enums\MovementType;
 use App\Enums\StreamPlatform;
@@ -13,6 +14,7 @@ use App\Services\StreamEmbedResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -30,24 +32,12 @@ class StreamController extends Controller
 
         $selectedStream = $streams->firstWhere('id', (int) $request->query('stream')) ?? $streams->first();
 
-        $prizeMovements = $selectedStream
-            ? Movement::query()
-                ->with('user')
-                ->where('stream_id', $selectedStream->id)
-                ->where('type', MovementType::Premio)
-                ->where('status', MovementStatus::Pendiente)
-                ->latest()
-                ->get()
-            : collect();
+        $data = $this->panelData($selectedStream);
 
-        return view('admin.streams.index', [
-            'streams' => $streams,
-            'selectedStream' => $selectedStream,
-            'prizeMovements' => $prizeMovements,
-        ]);
+        return view('admin.streams.index', $data);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): JsonResponse|RedirectResponse
     {
         $data = $this->validated($request);
         $parsed = $this->resolveEmbed($request, $data['embed'] ?? null);
@@ -56,11 +46,11 @@ class StreamController extends Controller
             throw ValidationException::withMessages(['embed' => $parsed['reason']]);
         }
 
-        Stream::query()->create([
+        $stream = Stream::query()->create([
             'code' => $data['code'],
             'title' => $data['title'],
-            'red_participant' => $data['red_participant'] ?? null,
-            'green_participant' => $data['green_participant'] ?? null,
+            'left_color' => BetSide::from($data['left_color']),
+            'right_color' => BetSide::from($data['right_color']),
             'start_at' => $data['start_at'] ?? null,
             'status' => StreamStatus::Programada,
             'platform' => $parsed['platform'],
@@ -71,13 +61,26 @@ class StreamController extends Controller
             'created_by' => $request->user('admin')->id,
         ]);
 
+        $message = 'Transmisión creada correctamente.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'stream_id' => $stream->id,
+                'panel' => view('admin.streams.partials.panel', $this->panelData($stream))->render(),
+                'message' => $message,
+                'icon' => 'stream',
+                'tone' => 'success',
+            ]);
+        }
+
         return back()
-            ->with('status', 'Transmisión creada correctamente.')
+            ->with('status', $message)
             ->with('status_icon', 'stream')
             ->with('status_tone', 'success');
     }
 
-    public function update(Request $request, Stream $stream): RedirectResponse
+    public function update(Request $request, Stream $stream): JsonResponse|RedirectResponse
     {
         $data = $this->validated($request, $stream);
         $parsed = $this->resolveEmbed($request, $data['embed'] ?? null);
@@ -89,8 +92,8 @@ class StreamController extends Controller
         $stream->update([
             'code' => $data['code'],
             'title' => $data['title'],
-            'red_participant' => $data['red_participant'] ?? null,
-            'green_participant' => $data['green_participant'] ?? null,
+            'left_color' => BetSide::from($data['left_color']),
+            'right_color' => BetSide::from($data['right_color']),
             'start_at' => $data['start_at'] ?? null,
             'platform' => $parsed['platform'],
             'embed_input' => $parsed['input'],
@@ -98,8 +101,21 @@ class StreamController extends Controller
             'source_href' => $parsed['source_href'],
         ]);
 
+        $message = 'Transmisión actualizada.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'stream_id' => $stream->id,
+                'panel' => view('admin.streams.partials.panel', $this->panelData($stream))->render(),
+                'message' => $message,
+                'icon' => 'stream',
+                'tone' => 'success',
+            ]);
+        }
+
         return redirect()->route('admin.streams.index', ['stream' => $stream->id])
-            ->with('status', 'Transmisión actualizada.')
+            ->with('status', $message)
             ->with('status_icon', 'stream')
             ->with('status_tone', 'success');
     }
@@ -172,14 +188,53 @@ class StreamController extends Controller
      */
     private function validated(Request $request, ?Stream $stream = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'code' => ['required', 'string', 'max:12', Rule::unique('streams', 'code')->ignore($stream?->id)],
             'title' => ['required', 'string', 'max:120'],
-            'red_participant' => ['nullable', 'string', 'max:120'],
-            'green_participant' => ['nullable', 'string', 'max:120'],
+            'left_color' => ['required', 'string', Rule::enum(BetSide::class)],
+            'right_color' => ['required', 'string', Rule::enum(BetSide::class)],
             'start_at' => ['nullable', 'date'],
             'embed' => ['nullable', 'string'],
         ]);
+
+        if ($data['left_color'] === $data['right_color']) {
+            throw ValidationException::withMessages([
+                'right_color' => 'Los lados deben tener colores distintos.',
+            ]);
+        }
+
+        return $data;
+    }
+
+    /**
+     * @return array{streams: \Illuminate\Database\Eloquent\Collection<int, Stream>, selectedStream: ?Stream, prizeMovements: Collection<int, Movement>}
+     */
+    private function panelData(?Stream $selectedStream = null): array
+    {
+        $streams = Stream::query()
+            ->orderByRaw("CASE status WHEN 'apuestas_abiertas' THEN 0 WHEN 'confirmando_ganador' THEN 1 WHEN 'programada' THEN 2 ELSE 3 END")
+            ->orderByDesc('start_at')
+            ->get();
+
+        $selectedStream = $selectedStream
+            ? $streams->firstWhere('id', $selectedStream->id) ?? $selectedStream->fresh()
+            : $streams->first();
+
+        $prizeMovements = $selectedStream
+            ? Movement::query()
+                ->with('user')
+                ->where('stream_id', $selectedStream->id)
+                ->where('type', MovementType::Premio)
+                ->where('status', MovementStatus::Pendiente)
+                ->latest()
+                ->get()
+            : collect();
+
+        return [
+            'streams' => $streams,
+            'selectedStream' => $selectedStream,
+            'prizeMovements' => $prizeMovements,
+        ];
     }
 
     /**

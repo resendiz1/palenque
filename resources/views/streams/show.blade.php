@@ -9,8 +9,10 @@
     $isConfirming = $stream->isConfirmingWinner();
     $isFinished = $stream->isFinished();
     $result = $stream->result;
-    $redOffers = $stream->pendingOffersCount('rojo');
-    $greenOffers = $stream->pendingOffersCount('verde');
+    $leftColor = $stream->leftColor();
+    $rightColor = $stream->rightColor();
+    $leftOffers = $stream->pendingOffersCount($leftColor->value);
+    $rightOffers = $stream->pendingOffersCount($rightColor->value);
     $embedUrl = $stream->embedUrl(autoplay: true);
     $chip = fn ($value) => \App\Services\ChipFormatter::format($value);
     $phaseEyebrow = match ($stream->status) {
@@ -88,9 +90,9 @@
       </div>
 
       <div class="duel large-duel">
-        <div class="duel-side side-a"><span class="side-label">ROJO</span><b>{{ $stream->red_participant ?: 'Por definir' }}</b><small>{{ $redOffers }} ofertas pendientes</small></div>
+        <div class="duel-side side-a side-{{ $leftColor->value }}"><span class="side-label">{{ $leftColor->label() }}</span><b>{{ $stream->participantFor($leftColor) ?: 'Por definir' }}</b><small>{{ $leftOffers }} ofertas pendientes</small></div>
         <div class="versus">VS</div>
-        <div class="duel-side side-b"><span class="side-label">VERDE</span><b>{{ $stream->green_participant ?: 'Por definir' }}</b><small>{{ $greenOffers }} ofertas pendientes</small></div>
+        <div class="duel-side side-b side-{{ $rightColor->value }}"><span class="side-label">{{ $rightColor->label() }}</span><b>{{ $stream->participantFor($rightColor) ?: 'Por definir' }}</b><small>{{ $rightOffers }} ofertas pendientes</small></div>
       </div>
 
       <section class="panel offer-panel">

@@ -34,10 +34,14 @@
               <div><h3>{{ $stream->title }}</h3><p>{{ $stream->start_at?->format('d M, H:i') }}</p></div>
               <span class="{{ $stream->acceptsOffers() ? 'status-open' : 'status-review' }}">{{ $stream->acceptsOffers() ? 'Participaciones abiertas' : 'Confirmando ganador' }}</span>
             </div>
+            @php
+              $leftColor = $stream->leftColor();
+              $rightColor = $stream->rightColor();
+            @endphp
             <div class="duel">
-              <div class="duel-side side-a"><span class="side-label">ROJO</span><b>{{ $stream->red_participant ?: 'Por definir' }}</b><small>Ofertas disponibles: {{ str_pad((string) $stream->pendingOffersCount('rojo'), 2, '0', STR_PAD_LEFT) }}</small></div>
+              <div class="duel-side side-a side-{{ $leftColor->value }}"><span class="side-label">{{ $leftColor->label() }}</span><b>{{ $stream->participantFor($leftColor) ?: 'Por definir' }}</b><small>Ofertas disponibles: {{ str_pad((string) $stream->pendingOffersCount($leftColor->value), 2, '0', STR_PAD_LEFT) }}</small></div>
               <div class="versus">VS</div>
-              <div class="duel-side side-b"><span class="side-label">VERDE</span><b>{{ $stream->green_participant ?: 'Por definir' }}</b><small>Ofertas disponibles: {{ str_pad((string) $stream->pendingOffersCount('verde'), 2, '0', STR_PAD_LEFT) }}</small></div>
+              <div class="duel-side side-b side-{{ $rightColor->value }}"><span class="side-label">{{ $rightColor->label() }}</span><b>{{ $stream->participantFor($rightColor) ?: 'Por definir' }}</b><small>Ofertas disponibles: {{ str_pad((string) $stream->pendingOffersCount($rightColor->value), 2, '0', STR_PAD_LEFT) }}</small></div>
             </div>
             <div class="match-footer">
               <div class="match-meta"><span>◷ Inicio {{ $stream->start_at?->format('H:i') ?? '--:--' }}</span><span>⇄ Emparejamiento directo</span></div>

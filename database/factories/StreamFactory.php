@@ -16,6 +16,8 @@ class StreamFactory extends Factory
         return [
             'code' => '#'.fake()->unique()->numerify('00##'),
             'title' => 'Enfrentamiento '.fake()->numberBetween(1, 99),
+            'left_color' => 'rojo',
+            'right_color' => 'verde',
             'red_participant' => fake()->name(),
             'green_participant' => fake()->name(),
             'start_at' => now()->addHours(fake()->numberBetween(-4, 4)),

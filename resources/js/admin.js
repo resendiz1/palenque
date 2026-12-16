@@ -76,6 +76,12 @@ if (adminForm) {
         if (modalError) modalError.hidden = true;
     };
 
+    const setColorChoice = (name, value) => {
+        adminForm.querySelectorAll(`input[name="${name}"]`).forEach((input) => {
+            input.checked = input.value === value;
+        });
+    };
+
     const resetUi = () => {
         adminForm.action = storeUrl;
         if (methodField) methodField.value = 'POST';
@@ -84,6 +90,8 @@ if (adminForm) {
         if (cancelEdit) cancelEdit.hidden = true;
         if (regenerateButton) regenerateButton.hidden = false;
         if (codeInput) codeInput.value = generateStreamCode();
+        setColorChoice('left_color', 'rojo');
+        setColorChoice('right_color', 'verde');
         renderModalEmbed('');
         clearError();
     };
@@ -145,7 +153,17 @@ if (adminForm) {
         if (codeInput) codeInput.value = generateStreamCode();
     });
 
-    adminForm.addEventListener('reset', resetUi);
+    adminForm.addEventListener('reset', () => {
+        window.setTimeout(resetUi, 0);
+    });
+
+    adminForm.addEventListener('change', (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLInputElement)) return;
+        if (target.name !== 'left_color' && target.name !== 'right_color') return;
+        const otherName = target.name === 'left_color' ? 'right_color' : 'left_color';
+        setColorChoice(otherName, target.value === 'rojo' ? 'verde' : 'rojo');
+    });
 
     cancelEdit?.addEventListener('click', clearForm);
 
@@ -155,28 +173,57 @@ if (adminForm) {
         openDialog();
     }
 
-    document.querySelectorAll('[data-edit-stream]').forEach((button) => {
-        button.addEventListener('click', () => {
-            const stream = JSON.parse(button.dataset.editStream || '{}');
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-edit-stream]');
+        if (!button) return;
+        const stream = JSON.parse(button.dataset.editStream || '{}');
 
-            adminForm.action = updateTemplate.replace('__ID__', stream.id);
-            if (methodField) methodField.value = 'PUT';
-            if (formTitle) formTitle.textContent = `Editar ${stream.code || ''}`;
-            if (saveLabel) saveLabel.textContent = 'Guardar cambios';
-            if (cancelEdit) cancelEdit.hidden = false;
-            if (regenerateButton) regenerateButton.hidden = true;
+        adminForm.action = updateTemplate.replace('__ID__', stream.id);
+        if (methodField) methodField.value = 'PUT';
+        if (formTitle) formTitle.textContent = `Editar ${stream.code || ''}`;
+        if (saveLabel) saveLabel.textContent = 'Guardar cambios';
+        if (cancelEdit) cancelEdit.hidden = false;
+        if (regenerateButton) regenerateButton.hidden = true;
 
-            adminForm.querySelector('[name="code"]').value = stream.code || '';
-            adminForm.querySelector('[name="title"]').value = stream.title || '';
-            adminForm.querySelector('[name="red_participant"]').value = stream.red_participant || '';
-            adminForm.querySelector('[name="green_participant"]').value = stream.green_participant || '';
-            adminForm.querySelector('[name="start_at"]').value = stream.start_at || '';
-            if (embedInput) embedInput.value = stream.embed_input || '';
+        adminForm.querySelector('[name="code"]').value = stream.code || '';
+        adminForm.querySelector('[name="title"]').value = stream.title || '';
+        setColorChoice('left_color', stream.left_color || 'rojo');
+        setColorChoice('right_color', stream.right_color || 'verde');
+        adminForm.querySelector('[name="start_at"]').value = stream.start_at || '';
+        if (embedInput) embedInput.value = stream.embed_input || '';
 
-            clearError();
-            renderModalEmbed(stream.embed_url || stream.embed_src || '');
-            openDialog();
+        clearError();
+        renderModalEmbed(stream.embed_url || stream.embed_src || '');
+        openDialog();
+    });
+
+    const replaceAdminPanel = (html) => {
+        const current = document.querySelector('.admin-grid');
+        if (!current) return;
+        const template = document.createElement('template');
+        template.innerHTML = html.trim();
+        const next = template.content.firstElementChild;
+        if (next) current.replaceWith(next);
+    };
+
+    document.addEventListener('palenque:ajax-success', (event) => {
+        const { form, payload } = event.detail || {};
+        if (form?.id !== 'stream-form' || !payload?.panel) return;
+
+        replaceAdminPanel(payload.panel);
+
+        if (payload.stream_id) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('stream', String(payload.stream_id));
+            window.history.replaceState({}, '', url);
+        }
+
+        streamDialog?.close();
+        window.showToast?.(payload.message || 'Transmisión guardada.', {
+            icon: payload.icon || 'stream',
+            tone: payload.tone || 'success',
         });
+        window.Palenque?.bootAjaxForms?.();
     });
 }
 
@@ -253,7 +300,9 @@ receiptDialog?.querySelectorAll('[data-close-receipt]').forEach((button) =>
 );
 
 // Copiar embed
-document.getElementById('copy-embed')?.addEventListener('click', async () => {
+document.addEventListener('click', async (event) => {
+    const button = event.target.closest('#copy-embed');
+    if (!button) return;
     const frame = document.getElementById('embed-frame');
     const src = frame?.getAttribute('src');
     if (!src) return;

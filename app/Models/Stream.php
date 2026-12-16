@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BetSide;
 use App\Enums\BetStatus;
 use App\Enums\StreamPlatform;
 use App\Enums\StreamResult;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'code', 'title', 'red_participant', 'green_participant', 'start_at', 'status',
+    'code', 'title', 'left_color', 'right_color', 'red_participant', 'green_participant', 'start_at', 'status',
     'platform', 'embed_input', 'embed_src', 'source_href', 'result',
     'commission_rate', 'created_by', 'finished_at',
 ])]
@@ -31,6 +32,8 @@ class Stream extends Model
             'status' => StreamStatus::class,
             'platform' => StreamPlatform::class,
             'result' => StreamResult::class,
+            'left_color' => BetSide::class,
+            'right_color' => BetSide::class,
             'commission_rate' => 'decimal:2',
             'finished_at' => 'datetime',
         ];
@@ -134,5 +137,23 @@ class Stream extends Model
             ->where('status', BetStatus::Pendiente)
             ->when($side, fn (Builder $q) => $q->where('side', $side))
             ->count();
+    }
+
+    public function leftColor(): BetSide
+    {
+        return $this->left_color ?? BetSide::Rojo;
+    }
+
+    public function rightColor(): BetSide
+    {
+        return $this->right_color ?? BetSide::Verde;
+    }
+
+    public function participantFor(BetSide $color): ?string
+    {
+        return match ($color) {
+            BetSide::Rojo => $this->red_participant,
+            BetSide::Verde => $this->green_participant,
+        };
     }
 }

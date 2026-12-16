@@ -328,6 +328,15 @@ const submitHandler = (form) => async (event) => {
             } catch {
                 payload = null;
             }
+
+            if (payload?.panel) {
+                document.dispatchEvent(new CustomEvent('palenque:ajax-success', {
+                    detail: { form, payload },
+                }));
+                if (button) button.disabled = previousDisabled;
+                return;
+            }
+
             const target = payload?.open || payload?.redirect;
             if (target) {
                 if (payload.open && wantsPopup) {
@@ -386,6 +395,7 @@ const bootAjaxForms = () => {
 };
 
 bootAjaxForms();
+window.Palenque = { ...(window.Palenque || {}), bootAjaxForms };
 
 const peso = new Intl.NumberFormat('es-MX', {
     style: 'currency',
