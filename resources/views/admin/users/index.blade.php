@@ -63,6 +63,9 @@
               <td>
                 <a href="{{ route('admin.users.show', $user) }}"><b>{{ $user->displayName() }}</b></a>
                 <small>Registro {{ $user->created_at->format('d M Y') }}</small>
+                @if($user->isBlocked())
+                  <span class="status-rejected" title="{{ $user->blocked_reason }}">Bloqueado</span>
+                @endif
               </td>
               <td>
                 <b style="font-size:12px">{{ $user->email }}</b>
@@ -111,6 +114,16 @@
                     data-history-title="Movimientos de {{ $user->displayName() }}"
                     data-history-subtitle="Depósitos, retiros, ajustes y reembolsos"
                     data-history-full="{{ route('admin.users.show', $user) }}">Movimientos</button>
+                  @if($user->isBlocked())
+                    <form method="POST" action="{{ route('admin.users.unblock', $user) }}" style="display:inline" data-confirm="¿Desbloquear a {{ $user->displayName() }}?">
+                      @csrf
+                      <button class="row-action approve" type="submit">Desbloquear</button>
+                    </form>
+                  @else
+                    <button class="row-action danger" type="button"
+                      data-block-url="{{ route('admin.users.block', $user) }}"
+                      data-block-name="{{ $user->displayName() }}">Bloquear</button>
+                  @endif
                 </div>
               </td>
             </tr>
@@ -135,5 +148,23 @@
     <a class="button button-outline" id="user-history-full" href="#">Ver ficha completa</a>
     <button class="button button-outline" type="button" data-close-history>Cerrar</button>
   </div>
+</dialog>
+
+<dialog class="admin-dialog" id="block-user-dialog" aria-labelledby="block-user-title">
+  <div class="modal-head">
+    <div><h3 id="block-user-title">Bloquear usuario</h3><p id="block-user-subtitle">El usuario no podrá iniciar sesión.</p></div>
+    <button class="modal-close" type="button" data-close-block aria-label="Cerrar">✕</button>
+  </div>
+  <form id="block-user-form" method="POST" action="#" style="display:grid;gap:12px;padding:0 18px 18px">
+    @csrf
+    <label class="field" style="display:grid;gap:6px">
+      <span style="font-size:12px;font-weight:700">Motivo del bloqueo</span>
+      <textarea name="reason" id="block-user-reason" rows="3" maxlength="255" required placeholder="Describe el motivo del bloqueo" style="width:100%;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:7px;padding:9px 11px;resize:vertical"></textarea>
+    </label>
+    <div class="form-actions" style="justify-content:flex-end;gap:8px">
+      <button class="button button-outline" type="button" data-close-block>Cancelar</button>
+      <button class="button button-primary" type="submit">Bloquear usuario</button>
+    </div>
+  </form>
 </dialog>
 @endsection

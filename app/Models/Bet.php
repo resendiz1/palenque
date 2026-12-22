@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['stream_id', 'user_id', 'side', 'modality', 'percentage', 'amount', 'status', 'matched_bet_id', 'payout'])]
+#[Fillable(['stream_id', 'stream_round_id', 'user_id', 'side', 'modality', 'percentage', 'amount', 'status', 'matched_bet_id', 'payout'])]
 class Bet extends Model
 {
     /** @use HasFactory<BetFactory> */
@@ -34,6 +34,11 @@ class Bet extends Model
     public function stream(): BelongsTo
     {
         return $this->belongsTo(Stream::class);
+    }
+
+    public function round(): BelongsTo
+    {
+        return $this->belongsTo(StreamRound::class, 'stream_round_id');
     }
 
     public function user(): BelongsTo
@@ -61,12 +66,12 @@ class Bet extends Model
         return $this->modality !== null && $this->percentage !== null;
     }
 
-    public function terms(): ?array
+    public function terms(?float $commissionRate = null): ?array
     {
         if (! $this->hasTerms()) {
             return null;
         }
 
-        return BetCalculator::terms((string) $this->amount, (int) $this->percentage, $this->modality);
+        return BetCalculator::terms((string) $this->amount, (int) $this->percentage, $this->modality, $commissionRate);
     }
 }

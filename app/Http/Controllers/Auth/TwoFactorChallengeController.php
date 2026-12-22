@@ -31,7 +31,9 @@ class TwoFactorChallengeController extends Controller
         $id = $request->session()->get('login.id');
         $user = $id ? User::query()->find($id) : null;
 
-        if ($user === null || ! $user->hasTwoFactorEnabled()) {
+        if ($user === null || $user->isBlocked() || ! $user->hasTwoFactorEnabled()) {
+            $request->session()->forget(['login.id', 'login.remember']);
+
             return redirect()->route('login');
         }
 

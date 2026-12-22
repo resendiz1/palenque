@@ -99,10 +99,12 @@ Route::prefix('admin')->name('admin.')->middleware('auth:admin')->group(function
     Route::post('transmisiones/preview', [Admin\StreamController::class, 'preview'])->name('streams.preview');
     Route::put('transmisiones/{stream}', [Admin\StreamController::class, 'update'])->name('streams.update');
     Route::post('transmisiones/{stream}/publicar', [Admin\StreamController::class, 'publish'])->name('streams.publish');
-    Route::post('transmisiones/{stream}/cerrar', [Admin\StreamController::class, 'closeOffers'])->name('streams.close');
+    Route::post('transmisiones/{stream}/jugadas', [Admin\StreamController::class, 'openRound'])->name('streams.rounds.open');
+    Route::post('transmisiones/{stream}/finalizar', [Admin\StreamController::class, 'finishStream'])->name('streams.finish');
     Route::delete('transmisiones/{stream}', [Admin\StreamController::class, 'destroy'])->name('streams.destroy');
-    Route::get('transmisiones/{stream}/confirmar', [Admin\ResultController::class, 'confirm'])->name('results.confirm');
-    Route::post('transmisiones/{stream}/resultado', [Admin\ResultController::class, 'store'])->name('results.store');
+    Route::post('jugadas/{round}/cerrar', [Admin\StreamController::class, 'closeOffers'])->name('rounds.close');
+    Route::get('jugadas/{round}/confirmar', [Admin\ResultController::class, 'confirm'])->name('results.confirm');
+    Route::post('jugadas/{round}/resultado', [Admin\ResultController::class, 'store'])->name('results.store');
 
     Route::get('usuarios', [Admin\UserController::class, 'index'])->name('users.index');
     Route::get('usuarios/{user}/apuestas', [Admin\UserController::class, 'bets'])->name('users.bets');
@@ -111,5 +113,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth:admin')->group(function
     Route::post('usuarios/{user}/verificar/{field}', [Admin\UserController::class, 'verify'])
         ->whereIn('field', ['email', 'phone', 'identity'])
         ->name('users.verify');
+    Route::post('usuarios/{user}/bloquear', [Admin\UserController::class, 'block'])->name('users.block');
+    Route::post('usuarios/{user}/desbloquear', [Admin\UserController::class, 'unblock'])->name('users.unblock');
     Route::post('usuarios/{user}/ajuste', [Admin\UserController::class, 'adjust'])->name('users.adjust');
 });

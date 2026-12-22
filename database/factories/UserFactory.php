@@ -39,4 +39,12 @@ class UserFactory extends Factory
     {
         return $this->state(fn () => ['email_verified_at' => null]);
     }
+
+    public function blocked(?string $reason = 'Bloqueado por administración.'): static
+    {
+        return $this->state(fn () => [
+            'blocked_at' => now(),
+            'blocked_reason' => $reason,
+        ]);
+    }
 }

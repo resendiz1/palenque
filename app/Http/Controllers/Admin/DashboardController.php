@@ -21,7 +21,7 @@ class DashboardController extends Controller
         $kpis = [
             'pending_count' => (clone $pending)->count(),
             'pending_amount' => (float) (clone $pending)->sum('amount'),
-            'live_count' => Stream::query()->whereIn('status', [StreamStatus::ApuestasAbiertas, StreamStatus::ConfirmandoGanador])->whereNotNull('embed_src')->count(),
+            'live_count' => Stream::query()->where('status', StreamStatus::EnVivo)->whereNotNull('embed_src')->count(),
             'retained' => (float) Wallet::query()->sum('held_balance'),
             'participants' => User::query()->count(),
         ];
@@ -34,8 +34,9 @@ class DashboardController extends Controller
             ->get();
 
         $streams = Stream::query()
-            ->whereIn('status', [StreamStatus::ApuestasAbiertas, StreamStatus::ConfirmandoGanador, StreamStatus::Programada])
-            ->orderByRaw("CASE status WHEN 'apuestas_abiertas' THEN 0 WHEN 'confirmando_ganador' THEN 1 WHEN 'programada' THEN 2 ELSE 3 END")
+            ->with('activeRound')
+            ->whereIn('status', [StreamStatus::EnVivo, StreamStatus::Programada])
+            ->orderByRaw("CASE status WHEN 'en_vivo' THEN 0 WHEN 'programada' THEN 1 ELSE 2 END")
             ->orderBy('start_at')
             ->limit(5)
             ->get();

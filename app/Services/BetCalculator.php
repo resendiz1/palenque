@@ -60,7 +60,7 @@ final class BetCalculator
         return $cents > 0;
     }
 
-    public static function terms(float|int|string $amount, int $percentage, BetModality $modality): array
+    public static function terms(float|int|string $amount, int $percentage, BetModality $modality, ?float $commissionRate = null): array
     {
         $stake = self::toCents($amount);
 
@@ -76,19 +76,31 @@ final class BetCalculator
 
         $winProfit = $modality === BetModality::Dar ? $percentageAmount : $stake;
         $lossAmount = $modality === BetModality::Dar ? $stake : $percentageAmount;
+        $grossPayoutCents = $stake + $winProfit;
+        $commissionCents = $commissionRate === null
+            ? 0
+            : (int) round(($winProfit * $commissionRate) / 100, 0, PHP_ROUND_HALF_UP);
+        $payoutCents = $grossPayoutCents - $commissionCents;
+        $netProfitCents = $payoutCents - $stake;
 
         return [
             'stake_cents' => $stake,
             'percentage_amount_cents' => $percentageAmount,
             'win_profit_cents' => $winProfit,
             'loss_amount_cents' => $lossAmount,
-            'payout_cents' => $stake + $winProfit,
+            'gross_payout_cents' => $grossPayoutCents,
+            'commission_cents' => $commissionCents,
+            'payout_cents' => $payoutCents,
             'refund_cents' => $stake - $lossAmount,
+            'net_profit_cents' => $netProfitCents,
             'stake' => self::fromCents($stake),
             'win_profit' => self::fromCents($winProfit),
             'loss_amount' => self::fromCents($lossAmount),
-            'payout' => self::fromCents($stake + $winProfit),
+            'gross_payout' => self::fromCents($grossPayoutCents),
+            'commission' => self::fromCents($commissionCents),
+            'payout' => self::fromCents($payoutCents),
             'refund' => self::fromCents($stake - $lossAmount),
+            'net_profit' => self::fromCents($netProfitCents),
         ];
     }
 

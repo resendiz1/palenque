@@ -36,14 +36,14 @@
         <thead><tr><th>JUGADA</th><th>LADO</th><th>MODALIDAD</th><th>FICHAS</th><th>ESTADO</th><th>PREMIO</th><th></th></tr></thead>
         <tbody>
           @forelse($bets as $bet)
-            @php $terms = $bet->terms(); @endphp
+            @php $terms = $bet->terms($bet->stream?->commission_rate); @endphp
             <tr>
-              <td><b>{{ $bet->stream?->code }} · {{ $bet->stream?->title }}</b><small>{{ $bet->created_at->format('d M, H:i') }}</small></td>
+              <td><b>{{ $bet->stream?->code }} · {{ $bet->stream?->title }}</b><small>{{ $bet->created_at->format('d M, H:i') }}@if($bet->round) · Jugada {{ $bet->round->number }}@endif</small></td>
               <td><span class="bet-icon {{ $bet->side === \App\Enums\BetSide::Rojo ? 'a-icon' : 'b-icon' }}">{{ $bet->side === \App\Enums\BetSide::Rojo ? 'R' : 'V' }}</span> {{ $bet->side->label() }}</td>
               <td>
                 @if($terms)
                   <b>{{ $bet->modality->label() }} {{ $bet->percentage }}%</b>
-                  <small>Gana {{ $chip($terms['win_profit']) }} / pierde {{ $chip($terms['loss_amount']) }}</small>
+                  <small>Gana {{ $chip($terms['net_profit']) }} / pierde {{ $chip($terms['loss_amount']) }}</small>
                 @else
                   —
                 @endif

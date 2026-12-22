@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'Confirmar ganador · '.$stream->code)
+@section('title', 'Confirmar ganador · '.$stream->code.' · Jugada '.$round->number)
 
 @php
     $chip = fn ($value) => \App\Services\ChipFormatter::format($value);
@@ -16,7 +16,7 @@
 <div class="page admin-page">
   <section class="welcome admin-welcome">
     <div>
-      <div class="eyebrow"><span class="pulse"></span> CONFIRMACIÓN DE RESULTADO</div>
+      <div class="eyebrow"><span class="pulse"></span> CONFIRMACIÓN DE RESULTADO · JUGADA {{ $round->number }}</div>
       <h1>{{ $stream->title }}</h1>
       <p>{{ $stream->code }} · {{ $stream->red_participant ?: 'Por definir' }} vs {{ $stream->green_participant ?: 'Por definir' }}</p>
     </div>
@@ -27,32 +27,32 @@
 
   <section class="panel">
     <div class="panel-heading">
-      <div><h3>Resultado a publicar</h3><p>Selecciona el resultado. Los premios se publican de inmediato, pero quedan pendientes de aprobación.</p></div>
+      <div><h3>Resultado a publicar</h3><p>Al confirmar, se cerrarán las participaciones si siguen abiertas, se pagarán los premios y se acreditará la comisión a la plataforma. La transmisión seguirá en vivo para abrir otra jugada.</p></div>
     </div>
     <div class="filters">
       @foreach($results as $option)
-        <a class="filter {{ $option === $result ? 'active' : '' }}" href="{{ route('admin.results.confirm', ['stream' => $stream, 'result' => $option->value]) }}">{{ $option->label() }}</a>
+        <a class="filter {{ $option === $result ? 'active' : '' }}" href="{{ route('admin.results.confirm', ['round' => $round, 'result' => $option->value]) }}">{{ $option->label() }}</a>
       @endforeach
       <div class="filter-spacer"></div>
-      <span class="tiny-muted">{{ $stream->acceptsOffers() ? 'Participaciones abiertas' : 'Participaciones cerradas' }}</span>
+      <span class="tiny-muted">{{ $round->acceptsOffers() ? 'Participaciones abiertas' : 'Participaciones cerradas' }}</span>
     </div>
 
     <div class="metrics admin-metrics" aria-label="Resumen de la liquidación" style="margin-bottom:16px">
       <article class="metric"><div class="metric-top"><span>Ganadores</span><span class="metric-icon green">✓</span></div><strong>{{ str_pad((string) $winners->count(), 2, '0', STR_PAD_LEFT) }}</strong><small>Participaciones ganadoras</small></article>
       <article class="metric"><div class="metric-top"><span>Comisión</span><span class="metric-icon violet">◈</span></div><strong>{{ $chip($totalCommission) }}</strong><small>{{ $result->isDraw() ? 'Tablas: 5% (2.5% por lado)' : '5% por lado' }}</small></article>
-      <article class="metric"><div class="metric-top"><span>Premios</span><span class="metric-icon amber">◷</span></div><strong>{{ $chip($totals['payout']) }}</strong><small>Pendientes de pago</small></article>
+      <article class="metric"><div class="metric-top"><span>Premios</span><span class="metric-icon amber">◷</span></div><strong>{{ $chip($totals['payout']) }}</strong><small>Se pagan al confirmar</small></article>
       <article class="metric"><div class="metric-top"><span>Reembolsos</span><span class="metric-icon blue">⇄</span></div><strong>{{ $chip($totals['refunded']) }}</strong><small>{{ $result->isDraw() ? 'Netos tras comisión' : 'Sin comisión' }}</small></article>
     </div>
 
     @if($result->isDraw())
       <div class="form-alert" style="border-color:var(--line);background:var(--panel2);color:var(--text)">
         <b>Resultado Tablas</b>
-        Se devuelven las fichas con una comisión del 5% (2.5% por lado). No se generan premios pendientes de aprobación.
+        Se devuelven las fichas con comisión por lado acreditada a la plataforma. No se generan premios.
       </div>
     @elseif($result->isVoid())
       <div class="form-alert" style="border-color:var(--line);background:var(--panel2);color:var(--text)">
         <b>Resultado {{ $result->label() }}</b>
-        Se devolverán todas las fichas sin comisión. No se generan premios pendientes de aprobación.
+        Se devolverán todas las fichas sin comisión. No se generan premios.
       </div>
     @endif
 
@@ -113,7 +113,7 @@
       </div>
     @endif
 
-    <form method="POST" action="{{ route('admin.results.store', $stream) }}" style="margin-top:18px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap" data-confirm="¿Confirmar {{ $result->label() }} y publicar el resultado? Los premios quedarán pendientes de aprobación.">
+    <form method="POST" action="{{ route('admin.results.store', $round) }}" style="margin-top:18px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap" data-confirm="¿Confirmar {{ $result->label() }} para la jugada {{ $round->number }}? Los premios se pagarán al instante y la comisión se acreditará a la plataforma.">
       @csrf
       <input type="hidden" name="result" value="{{ $result->value }}">
       <a class="button button-quiet" href="{{ route('admin.streams.index', ['stream' => $stream->id]) }}">Cancelar</a>

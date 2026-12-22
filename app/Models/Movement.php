@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Storage;
 
 #[Fillable([
     'user_id', 'type', 'amount', 'method', 'status', 'reference', 'balance_after',
-    'bet_id', 'stream_id', 'metadata', 'reviewed_by', 'reviewed_at',
+    'bet_id', 'stream_id', 'stream_round_id', 'metadata', 'reviewed_by', 'reviewed_at',
 ])]
 class Movement extends Model
 {
@@ -104,6 +104,12 @@ class Movement extends Model
         return $extension === 'pdf';
     }
 
+    public function isCredit(): bool
+    {
+        return $this->type->isCredit()
+            || ($this->type === MovementType::Ajuste && $this->status === MovementStatus::Acreditado);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -117,6 +123,11 @@ class Movement extends Model
     public function stream(): BelongsTo
     {
         return $this->belongsTo(Stream::class);
+    }
+
+    public function round(): BelongsTo
+    {
+        return $this->belongsTo(StreamRound::class, 'stream_round_id');
     }
 
     public function reviewer(): BelongsTo

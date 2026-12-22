@@ -229,6 +229,8 @@ it('credits the wallet when an administrator applies a positive adjustment', fun
         'reference' => 'Bonificación',
         'reviewed_by' => $this->admin->id,
     ]);
+
+    expect(Movement::query()->where('user_id', $this->participant->id)->where('type', MovementType::Ajuste)->count())->toBe(1);
 });
 
 it('debits the wallet when an administrator applies a negative adjustment', function () {
@@ -247,7 +249,11 @@ it('debits the wallet when an administrator applies a negative adjustment', func
         'amount' => 40,
         'status' => MovementStatus::Aprobado->value,
         'reference' => 'Corrección',
+        'reviewed_by' => $this->admin->id,
     ]);
+
+    expect(Movement::query()->where('user_id', $this->participant->id)->where('type', MovementType::Ajuste)->count())->toBe(1);
+    expect((float) Movement::query()->where('user_id', $this->participant->id)->where('type', MovementType::Ajuste)->sole()->balance_after)->toBe(60.0);
 });
 
 it('rejects zero amount adjustments', function () {
@@ -259,4 +265,30 @@ it('rejects zero amount adjustments', function () {
         ->assertSessionHasErrors('amount');
 
     expect((float) $this->participant->wallet->fresh()->available_balance)->toBe(100.0);
+});
+
+it('shows positive and negative adjustments with the correct sign in user history', function () {
+    $this->actingAs($this->admin, 'admin')
+        ->post(route('admin.users.adjust', $this->participant), [
+            'amount' => 50,
+            'concept' => 'Bonificación',
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($this->admin, 'admin')
+        ->post(route('admin.users.adjust', $this->participant), [
+            'amount' => -40,
+            'concept' => 'Corrección',
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($this->admin, 'admin')
+        ->get(route('admin.users.show', $this->participant))
+        ->assertOk()
+        ->assertSee('Bonificación')
+        ->assertSee('Corrección')
+        ->assertSee('+$50.00')
+        ->assertSee('−$40.00')
+        ->assertDontSee('−$50.00')
+        ->assertDontSee('+$40.00');
 });

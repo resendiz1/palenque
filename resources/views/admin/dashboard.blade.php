@@ -9,10 +9,10 @@
         \App\Enums\MovementStatus::Retenido, \App\Enums\MovementStatus::Pendiente => 'status-review',
         default => 'status-done',
     };
-    $streamBadge = fn ($status) => match ($status) {
-        \App\Enums\StreamStatus::ApuestasAbiertas => 'status-open',
-        \App\Enums\StreamStatus::ConfirmandoGanador => 'status-review',
-        \App\Enums\StreamStatus::Programada => 'status-soon',
+    $streamBadge = fn ($stream) => match (true) {
+        $stream->status === \App\Enums\StreamStatus::EnVivo && $stream->activeRound?->isConfirmingWinner() => 'status-review',
+        $stream->status === \App\Enums\StreamStatus::EnVivo => 'status-open',
+        $stream->status === \App\Enums\StreamStatus::Programada => 'status-soon',
         default => 'status-done',
     };
 @endphp
@@ -53,7 +53,7 @@
               <tr>
                 <td><b>{{ $movement->user?->displayName() ?? 'Usuario' }}</b><small>{{ $movement->user?->email }}</small></td>
                 <td><b>{{ $movement->type->label() }}</b><small>{{ $movement->created_at->format('d M, H:i') }}</small></td>
-                <td class="{{ $movement->type->isCredit() ? 'good' : 'negative' }}">{{ $movement->type->isCredit() ? '+' : '−' }}${{ number_format((float) $movement->amount, 2) }}</td>
+                <td class="{{ $movement->isCredit() ? 'good' : 'negative' }}">{{ $movement->isCredit() ? '+' : '−' }}${{ number_format((float) $movement->amount, 2) }}</td>
                 <td>{{ $movement->methodLabel() ?: '—' }}</td>
                 <td><span class="{{ $statusClass($movement->status) }}">{{ $movement->status->label() }}</span></td>
                 <td>
@@ -93,9 +93,9 @@
             <div class="stream-row">
               <a href="{{ route('admin.streams.index', ['stream' => $stream->id]) }}" style="min-width:0">
                 <b style="display:block;font-size:12px">{{ $stream->code }} · {{ $stream->title }}</b>
-                <small style="color:var(--muted);font-size:11px">{{ $stream->status->label() }} · {{ $stream->start_at?->format('d M, H:i') ?? 'Sin fecha' }}</small>
+                <small style="color:var(--muted);font-size:11px">{{ $stream->status->label() }}{{ $stream->activeRound ? ' · Jugada '.$stream->activeRound->number : '' }} · {{ $stream->start_at?->format('d M, H:i') ?? 'Sin fecha' }}</small>
               </a>
-              <span class="status-badge {{ $streamBadge($stream->status) }}">{{ $stream->embedUrl() ? 'EMBED' : 'SIN EMBED' }}</span>
+              <span class="status-badge {{ $streamBadge($stream) }}">{{ $stream->embedUrl() ? 'EMBED' : 'SIN EMBED' }}</span>
             </div>
           @empty
             <p class="form-note">No hay transmisiones activas.</p>

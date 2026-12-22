@@ -12,7 +12,7 @@
 @php
     $admin = auth('admin')->user();
     $pendingCount = \App\Models\Movement::query()->where('status', \App\Enums\MovementStatus::Pendiente)->count();
-    $streamCount = \App\Models\Stream::query()->whereIn('status', [\App\Enums\StreamStatus::ApuestasAbiertas, \App\Enums\StreamStatus::ConfirmandoGanador, \App\Enums\StreamStatus::Programada])->count();
+    $streamCount = \App\Models\Stream::query()->whereIn('status', [\App\Enums\StreamStatus::EnVivo, \App\Enums\StreamStatus::Programada])->count();
     $userCount = \App\Models\User::query()->count();
 @endphp
 <div class="shell">
@@ -22,7 +22,7 @@
   <nav class="nav-scroll" id="primary-nav">
     <a class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}" href="{{ route('admin.dashboard') }}"><i>▦</i> Resumen</a>
     <a class="nav-link {{ request()->routeIs('admin.movements.*') ? 'active' : '' }}" href="{{ route('admin.movements.index') }}"><i>⇄</i> Depósitos y retiros <b class="nav-count">{{ $pendingCount }}</b></a>
-    <a class="nav-link {{ request()->routeIs('admin.streams.*', 'admin.results.*') ? 'active' : '' }}" href="{{ route('admin.streams.index') }}"><i>◉</i> Transmisiones <b class="nav-count">{{ $streamCount }}</b></a>
+    <a class="nav-link {{ request()->routeIs('admin.streams.*', 'admin.results.*', 'admin.rounds.*') ? 'active' : '' }}" href="{{ route('admin.streams.index') }}"><i>◉</i> Transmisiones <b class="nav-count">{{ $streamCount }}</b></a>
     <a class="nav-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}" href="{{ route('admin.users.index') }}"><i>♟</i> Usuarios <b class="nav-count">{{ $userCount }}</b></a>
     <a class="nav-link {{ request()->routeIs('admin.settings.*') ? 'active' : '' }}" href="{{ route('admin.settings.edit') }}"><i>⚙</i> Configuración</a>
     <span class="nav-divider"></span>

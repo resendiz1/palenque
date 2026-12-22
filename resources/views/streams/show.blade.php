@@ -5,20 +5,21 @@
 
 @php
     $isLive = $stream->isLive();
-    $accepts = $stream->acceptsOffers();
-    $isConfirming = $stream->isConfirmingWinner();
+    $accepts = $activeRound?->acceptsOffers() ?? false;
+    $isConfirming = $activeRound?->isConfirmingWinner() ?? false;
     $isFinished = $stream->isFinished();
-    $result = $stream->result;
+    $result = $currentRound?->result;
     $leftColor = $stream->leftColor();
     $rightColor = $stream->rightColor();
-    $leftOffers = $stream->pendingOffersCount($leftColor->value);
-    $rightOffers = $stream->pendingOffersCount($rightColor->value);
+    $leftOffers = $activeRound?->pendingOffersCount($leftColor->value) ?? 0;
+    $rightOffers = $activeRound?->pendingOffersCount($rightColor->value) ?? 0;
     $embedUrl = $stream->embedUrl(autoplay: true);
     $chip = fn ($value) => \App\Services\ChipFormatter::format($value);
-    $phaseEyebrow = match ($stream->status) {
-        \App\Enums\StreamStatus::ApuestasAbiertas => 'TRANSMISIÓN EN VIVO',
-        \App\Enums\StreamStatus::ConfirmandoGanador => 'CONFIRMANDO GANADOR',
-        \App\Enums\StreamStatus::Finalizada => 'TRANSMISIÓN FINALIZADA',
+    $phaseEyebrow = match (true) {
+        $accepts => 'TRANSMISIÓN EN VIVO',
+        $isConfirming => 'CONFIRMANDO GANADOR',
+        $isFinished => 'TRANSMISIÓN FINALIZADA',
+        $isLive => 'ESPERANDO NUEVA JUGADA',
         default => 'PRÓXIMAMENTE',
     };
     $defaultStake = 0.0;
@@ -31,41 +32,46 @@
 <div class="page">
   <div class="room-heading">
     <div>
-      <div class="eyebrow"><span class="pulse"></span> {{ $phaseEyebrow }} · {{ $stream->code }}</div>
+      <div class="eyebrow"><span class="pulse"></span> {{ $phaseEyebrow }} · {{ $stream->code }}@if($currentRound) · JUGADA {{ $currentRound->number }}@endif</div>
       <h1>{{ $stream->title }}</h1>
-      <p>Las ofertas se emparejan directamente entre participantes.</p>
+      <p>Las ofertas se emparejan directamente entre participantes dentro de la jugada activa.</p>
     </div>
-    <span class="{{ $accepts ? 'status-open' : ($isConfirming ? 'status-review' : ($isFinished ? 'status-done' : 'status-soon')) }}">{{ $stream->status->label() }}</span>
+    <span class="{{ $accepts ? 'status-open' : ($isConfirming ? 'status-review' : ($isFinished ? 'status-done' : 'status-soon')) }}">{{ $currentRound?->status->label() ?? $stream->status->label() }}</span>
   </div>
 
   @if($accepts)
     <div class="phase-banner phase-live">
-      <b>Jugada en curso</b>
+      <b>Jugada {{ $activeRound->number }} en curso</b>
       <p>Las participaciones están abiertas. Elige lado, modalidad y porcentaje, y cubre una oferta compatible del lado contrario.</p>
     </div>
   @elseif($isConfirming)
     <div class="phase-banner phase-confirming">
-      <b>Confirmando ganador…</b>
+      <b>Confirmando ganador de la jugada {{ $activeRound->number }}…</b>
       <p>El administrador está revisando el resultado. El ganador aparecerá pronto.</p>
     </div>
   @elseif($isFinished && $result)
     @if($result->isDraw())
       <div class="phase-banner phase-finished">
-        <b>Resultado oficial: Tablas</b>
+        <b>Resultado oficial{{ $currentRound ? ' · Jugada '.$currentRound->number : '' }}: Tablas</b>
         <p>Se devolvieron las fichas de esta jugada.</p>
       </div>
     @elseif($result->isVoid())
       <div class="phase-banner phase-finished">
-        <b>Resultado oficial: {{ $result->label() }}</b>
+        <b>Resultado oficial{{ $currentRound ? ' · Jugada '.$currentRound->number : '' }}: {{ $result->label() }}</b>
         <p>Las fichas de esta jugada se devolvieron sin comisión.</p>
       </div>
     @else
       <div class="phase-banner phase-winner">
-        <span class="eyebrow">RESULTADO OFICIAL</span>
+        <span class="eyebrow">RESULTADO OFICIAL{{ $currentRound ? ' · JUGADA '.$currentRound->number : '' }}</span>
         <b>Gana {{ $result->label() }} · {{ $result === \App\Enums\StreamResult::Rojo ? ($stream->red_participant ?: 'Lado Rojo') : ($stream->green_participant ?: 'Lado Verde') }}</b>
-        <p>Los premios se acreditan al aprobarse el pago correspondiente.</p>
+        <p>Los premios se acreditaron al confirmar el resultado.</p>
       </div>
     @endif
+  @elseif($isLive)
+    <div class="phase-banner phase-confirming">
+      <b>Esperando nueva jugada</b>
+      <p>La transmisión sigue en vivo. El administrador abrirá la siguiente jugada en breve.</p>
+    </div>
   @endif
 
   @if($isAdmin)
@@ -102,10 +108,10 @@
         </div>
         @forelse($offers as $offer)
           @php
-              $offerTerms = $offer->terms();
+              $offerTerms = $offer->terms($stream->commission_rate);
               $coverModality = $offer->modality?->opposite();
               $coverTerms = ($coverModality && $offer->percentage !== null)
-                  ? \App\Services\BetCalculator::terms((string) $offer->amount, (int) $offer->percentage, $coverModality)
+                  ? \App\Services\BetCalculator::terms((string) $offer->amount, (int) $offer->percentage, $coverModality, $stream->commission_rate)
                   : null;
           @endphp
           <div class="offer-row">
@@ -122,9 +128,9 @@
                 · {{ $chip($offer->amount) }}
               </small>
               @if($coverTerms && $coverModality)
-                <small>Al cubrir: {{ $coverModality->label() }} {{ $offer->percentage }}% · ganas {{ $chip($coverTerms['win_profit']) }} / pierdes {{ $chip($coverTerms['loss_amount']) }}</small>
+                <small>Al cubrir: {{ $coverModality->label() }} {{ $offer->percentage }}% · ganas {{ $chip($coverTerms['net_profit']) }} / pierdes {{ $chip($coverTerms['loss_amount']) }} (comisión {{ $chip($coverTerms['commission']) }})</small>
               @else
-                <small>Al cubrir: apuesta clásica por {{ $chip($offer->amount) }} del lado contrario.</small>
+                <small>Al cubrir: participación clásica por {{ $chip($offer->amount) }} del lado contrario (comisión 5% por lado si ganas).</small>
               @endif
             </div>
             <strong>{{ $chip($offer->amount) }}</strong>
@@ -145,28 +151,28 @@
             @endif
           </div>
         @empty
-          <p class="form-note">Aún no hay ofertas pendientes. Crea la primera y espera una contraparte.</p>
+          <p class="form-note">Aún no hay ofertas pendientes en esta jugada. @if($accepts)Crea la primera y espera una contraparte.@elseif($isLive)Espera a que se abra la siguiente jugada.@endif</p>
         @endforelse
       </section>
 
       @if(! $isAdmin && $myActiveBets->isNotEmpty())
       <section class="panel">
-        <div class="panel-heading"><div><h3>Mis participaciones en esta sala</h3><p>Ofertas y emparejamientos activos.</p></div></div>
+        <div class="panel-heading"><div><h3>Mis participaciones en esta jugada</h3><p>Ofertas y emparejamientos activos de la jugada actual.</p></div></div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>LADO</th><th>MODALIDAD</th><th>FICHAS</th><th>ESTADO</th><th></th></tr></thead>
             <tbody>
               @foreach($myActiveBets as $bet)
-                @php $betTerms = $bet->terms(); @endphp
+                @php $betTerms = $bet->terms($stream->commission_rate); @endphp
                 <tr>
                   <td><span class="bet-icon {{ $bet->side === \App\Enums\BetSide::Rojo ? 'a-icon' : 'b-icon' }}">{{ $bet->side === \App\Enums\BetSide::Rojo ? 'R' : 'V' }}</span> {{ $bet->side->label() }}</td>
                   <td>
                     @if($betTerms)
                       <b>{{ $bet->modality->label() }} {{ $bet->percentage }}%</b>
-                      <small>Gana {{ $chip($betTerms['win_profit']) }} / pierde {{ $chip($betTerms['loss_amount']) }}</small>
+                      <small>Gana {{ $chip($betTerms['net_profit']) }} / pierde {{ $chip($betTerms['loss_amount']) }}</small>
                     @else
                       <b>Sin modalidad</b>
-                      <small>Apuesta clásica</small>
+                      <small>Participación clásica</small>
                     @endif
                   </td>
                   <td>{{ $chip($bet->amount) }}</td>
@@ -186,6 +192,27 @@
         </div>
       </section>
       @endif
+
+      <section class="panel">
+        <div class="panel-heading"><div><h3>Historial de jugadas</h3><p>Resultados de esta transmisión.</p></div><span class="tiny-muted">{{ $rounds->count() }} jugadas</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>JUGADA</th><th>ESTADO</th><th>RESULTADO</th><th>FECHA</th></tr></thead>
+            <tbody>
+              @forelse($rounds as $round)
+                <tr>
+                  <td><b>Jugada {{ $round->number }}</b>@if($round->id === $currentRound?->id) <small>actual</small>@endif</td>
+                  <td>{{ $round->status->label() }}</td>
+                  <td>{{ $round->result?->label() ?? '—' }}</td>
+                  <td>{{ ($round->finished_at ?? $round->opened_at ?? $round->created_at)?->format('d M, H:i') }}</td>
+                </tr>
+              @empty
+                <tr><td colspan="4"><p class="form-note">Aún no hay jugadas registradas.</p></td></tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section class="panel comments">
         <div class="panel-heading"><h3>Comentarios de la sala</h3><span class="tiny-muted" data-comment-count>{{ $stream->comments->count() }} {{ $stream->comments->count() === 1 ? 'mensaje' : 'mensajes' }}</span></div>
@@ -223,7 +250,7 @@
 
         <section class="panel create-offer">
           <h3>Crear una oferta</h3>
-          <p>Elige lado y, si quieres, una modalidad DAR/AGARRAR con porcentaje. Sin modalidad la apuesta será clásica. El monto base se retiene mientras esperas una contraparte compatible.</p>
+          <p>Elige lado y, si quieres, una modalidad DAR/AGARRAR con porcentaje. Sin modalidad la participación será clásica. El monto base se retiene mientras esperas una contraparte compatible.</p>
           @if($accepts)
             <form id="offer-form" method="POST" action="{{ route('bets.store', $stream) }}" data-unit="chips" data-commission-rate="{{ (float) $stream->commission_rate }}" data-available="{{ (float) $wallet->available_balance }}">
               @csrf
@@ -268,17 +295,17 @@
               <div class="offer-summary"><span>Monto base</span><b data-summary-amount>{{ $chip($defaultStake) }}</b></div>
               <div class="offer-summary" data-summary-row-gain hidden><span>Ganancia potencial</span><b data-summary-gain>{{ $chip($defaultGain) }}</b></div>
               <div class="offer-summary" data-summary-row-loss hidden><span>Pérdida potencial</span><b data-summary-loss>{{ $chip($defaultLoss) }}</b></div>
-              <div class="offer-summary" data-summary-row-commission><span>Comisión (5% por lado)</span><b data-summary-commission>{{ $chip(round($defaultStake * (float) $stream->commission_rate / 100, 2)) }}</b></div>
+              <div class="offer-summary" data-summary-row-commission><span>Comisión ({{ rtrim(rtrim(number_format((float) $stream->commission_rate, 2, '.', ''), '0'), '.') }}% del premio ganado)</span><b data-summary-commission>{{ $chip(round($defaultStake * (float) $stream->commission_rate / 100, 2)) }}</b></div>
               <div class="offer-summary" data-summary-row-prize><span>Premio estimado si ganas</span><b data-summary-prize>{{ $chip(round($defaultStake * 2 - ($defaultStake * (float) $stream->commission_rate / 100), 2)) }}</b></div>
               <button class="button button-primary full" type="submit" disabled>Crear oferta</button>
-              <small class="form-note" data-summary-note>Sin modalidad: apuesta clásica con comisión. DAR: ganas el porcentaje del monto y pierdes el 100%. AGARRAR: ganas el 100% y pierdes solo el porcentaje.</small>
+              <small class="form-note" data-summary-note>Sin modalidad: participación clásica (comisión 5% por lado). DAR/AGARRAR: la comisión se cobra al ganar ({{ rtrim(rtrim(number_format((float) $stream->commission_rate, 2, '.', ''), '0'), '.') }}% del premio ganado). DAR: ganas el porcentaje y pierdes el 100%. AGARRAR: ganas el 100% y pierdes el porcentaje.</small>
             </form>
           @elseif($isConfirming)
             <p class="form-note">Confirmando ganador… el ganador aparecerá pronto. Las participaciones están cerradas.</p>
           @elseif($isFinished)
-            <p class="form-note">Esta transmisión ya finalizó. Consulta el resultado en la parte superior.</p>
+            <p class="form-note">Esta transmisión ya finalizó. Consulta el historial de jugadas.</p>
           @else
-            <p class="form-note">Las participaciones abrirán cuando el administrador publique la transmisión.</p>
+            <p class="form-note">Las participaciones abrirán cuando el administrador abra una nueva jugada.</p>
           @endif
         </section>
       @endif
@@ -286,11 +313,12 @@
       <section class="panel" id="reglas">
         <h3>Reglas de esta sala</h3>
         <ul class="rules">
-          <li>Sin modalidad: aplica la apuesta clásica por fichas del lado contrario.</li>
+          <li>Las participaciones aplican solo a la jugada abierta actual.</li>
+          <li>Sin modalidad: aplica la participación clásica por fichas del lado contrario. Si ganas se cobra la comisión configurada.</li>
           <li>Con modalidad: el emparejamiento requiere lado contrario, modalidad contraria (DAR/AGARRAR), mismo porcentaje y mismo monto.</li>
-          <li>DAR: si ganas obtienes el porcentaje seleccionado del monto base; si pierdes, pierdes el 100% del monto base.</li>
-          <li>AGARRAR: si ganas obtienes el 100% del monto base; si pierdes, pierdes solo el porcentaje seleccionado.</li>
-          <li>El monto base se mantiene retenido mientras la oferta está activa. En tablas/caída se aplican las reglas de la jugada.</li>
+          <li>DAR: si ganas obtienes el porcentaje seleccionado del monto base menos comisión; si pierdes, pierdes el 100% del monto base.</li>
+          <li>AGARRAR: si ganas obtienes el 100% del monto base menos comisión; si pierdes, pierdes solo el porcentaje seleccionado.</li>
+          <li>El monto base se mantiene retenido mientras la oferta está activa. En tablas se reembolsa con comisión por lado; en caída el reembolso es completo sin comisión.</li>
         </ul>
       </section>
     </aside>

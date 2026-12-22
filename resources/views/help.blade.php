@@ -16,9 +16,9 @@
         <div class="panel-heading"><div><h3>Preguntas frecuentes</h3><p>Información general de la plataforma.</p></div><span class="tiny-muted">7 temas</span></div>
         <div class="faq-item"><b>¿Cómo funciona el emparejamiento directo?</b><p>Una oferta de un lado espera una contraparte del lado contrario por las mismas fichas. No existe una casa que tome el lado opuesto.</p></div>
         <div class="faq-item"><b>¿Cuándo se libera el saldo retenido?</b><p>El crédito permanece retenido mientras la oferta está activa. Se libera al resolverse la transmisión según las reglas publicadas.</p></div>
-        <div class="faq-item"><b>¿Qué ocurre en caso de tablas?</b><p>Si el resultado se declara en tablas, se devuelve la participación menos una comisión del 5% (2.5% por lado).</p></div>
+        <div class="faq-item"><b>¿Qué ocurre en caso de tablas?</b><p>Si el resultado se declara en tablas, se devuelve la participación menos una comisión por lado (2.5% por lado con la tasa estándar).</p></div>
         <div class="faq-item"><b>¿Qué significa "caída" de una transmisión?</b><p>Si la transmisión se interrumpe y se declara caída, las fichas se devuelven sin comisión.</p></div>
-        <div class="faq-item"><b>¿Cómo se calcula la comisión?</b><p>La comisión es 5% de cada lado (10% de la participación del ganador). El premio es el doble de las fichas menos esa comisión.</p></div>
+        <div class="faq-item"><b>¿Cómo se calcula la comisión?</b><p>En participaciones clásicas, la comisión es 5% por lado sobre la participación. En DAR/AGARRAR, la comisión se cobra al ganador sobre el premio ganado (porcentaje de la sala, 10% por defecto). En tablas se cobra 2.5% por lado; en caída no hay comisión.</p></div>
         <div class="faq-item"><b>¿Cómo se publica el resultado?</b><p>Cuando cierran las participaciones, el administrador confirma el ganador. Mientras se revisa verás el aviso "Confirmando ganador". Los premios se acreditan al aprobarse el pago.</p></div>
         <div class="faq-item"><b>¿Dónde consulto mis movimientos?</b><p>En Estado de cuenta encuentras el resumen de saldos y en Historial el detalle de cada operación.</p></div>
       </section>

@@ -35,6 +35,16 @@ class AuthenticatedSessionController extends Controller
 
         $user = $request->user();
 
+        if ($user->isBlocked()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            throw ValidationException::withMessages([
+                'email' => 'Tu cuenta se encuentra bloqueada.',
+            ]);
+        }
+
         if ($user->hasTwoFactorEnabled()) {
             Auth::logout();
             $request->session()->put('login.id', $user->id);

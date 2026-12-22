@@ -6,13 +6,12 @@ use App\Enums\BetStatus;
 use App\Enums\MovementStatus;
 use App\Enums\MovementType;
 use App\Enums\StreamResult;
-use App\Enums\StreamStatus;
-use App\Models\Admin;
+use App\Enums\StreamRoundStatus;
 use App\Models\Bet;
 use App\Models\Movement;
+use App\Models\PlatformWallet;
 use App\Models\Stream;
 use App\Services\BetService;
-use App\Services\MovementService;
 use App\Services\SettlementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -21,7 +20,12 @@ uses(RefreshDatabase::class);
 
 function closeOffers(Stream $stream): void
 {
-    $stream->update(['status' => StreamStatus::ConfirmandoGanador]);
+    $round = $stream->currentRoundModel() ?? $stream->rounds()->create([
+        'number' => 1,
+        'status' => StreamRoundStatus::ApuestasAbiertas,
+        'opened_at' => now(),
+    ]);
+    $round->update(['status' => StreamRoundStatus::ConfirmandoGanador, 'closed_at' => now()]);
 }
 
 it('auto-matches complementary dar and agarrar offers with same terms', function () {
@@ -78,25 +82,28 @@ it('settles dar win and agarrar loss with exact formulas', function () {
     $loseBet = $service->createOffer($loser, $stream, BetSide::Verde, 500, BetModality::Agarra, 80);
 
     closeOffers($stream);
-    app(SettlementService::class)->confirm($stream, StreamResult::Rojo);
+    app(SettlementService::class)->confirm($stream->fresh()->currentRoundModel(), StreamResult::Rojo);
 
     $prize = Movement::query()->where('type', MovementType::Premio)->where('user_id', $winner->id)->sole();
     $refund = Movement::query()->where('type', MovementType::Reembolso)->where('user_id', $loser->id)->latest('id')->first();
 
-    expect((float) $winBet->fresh()->payout)->toBe(900.0)
+    expect((float) $winBet->fresh()->payout)->toBe(860.0)
         ->and($winBet->fresh()->status)->toBe(BetStatus::Ganada)
         ->and($loseBet->fresh()->status)->toBe(BetStatus::Perdida)
-        ->and((float) $prize->amount)->toBe(900.0)
-        ->and($prize->status)->toBe(MovementStatus::Pendiente)
+        ->and((float) $prize->amount)->toBe(860.0)
+        ->and((float) $prize->metadata['commission'])->toBe(40.0)
+        ->and((float) $prize->metadata['gain'])->toBe(360.0)
+        ->and($prize->status)->toBe(MovementStatus::Acreditado)
         ->and((float) $refund->amount)->toBe(100.0)
-        ->and((float) $winner->wallet->fresh()->available_balance)->toBe(500.0)
-        ->and((float) $winner->wallet->fresh()->held_balance)->toBe(500.0)
+        ->and((float) $winner->wallet->fresh()->available_balance)->toBe(1360.0)
+        ->and((float) $winner->wallet->fresh()->held_balance)->toBe(0.0)
         ->and((float) $loser->wallet->fresh()->available_balance)->toBe(600.0)
-        ->and((float) $loser->wallet->fresh()->held_balance)->toBe(0.0);
+        ->and((float) $loser->wallet->fresh()->held_balance)->toBe(0.0)
+        ->and((float) PlatformWallet::query()->sole()->available_balance)->toBe(40.0);
 });
 
 it('settles agarrar win and dar loss with exact formulas', function () {
-    $stream = Stream::factory()->live()->create();
+    $stream = Stream::factory()->live()->create(['commission_rate' => 10]);
     $winner = makeUserWithWallet(1000);
     $loser = makeUserWithWallet(1000);
     $service = app(BetService::class);
@@ -105,21 +112,24 @@ it('settles agarrar win and dar loss with exact formulas', function () {
     $loseBet = $service->createOffer($loser, $stream, BetSide::Verde, 500, BetModality::Dar, 80);
 
     closeOffers($stream);
-    app(SettlementService::class)->confirm($stream, StreamResult::Rojo);
+    app(SettlementService::class)->confirm($stream->fresh()->currentRoundModel(), StreamResult::Rojo);
 
     $prize = Movement::query()->where('type', MovementType::Premio)->where('user_id', $winner->id)->sole();
 
-    expect((float) $winBet->fresh()->payout)->toBe(1000.0)
+    expect((float) $winBet->fresh()->payout)->toBe(950.0)
         ->and($loseBet->fresh()->status)->toBe(BetStatus::Perdida)
-        ->and((float) $prize->amount)->toBe(1000.0)
-        ->and((float) $winner->wallet->fresh()->available_balance)->toBe(500.0)
-        ->and((float) $winner->wallet->fresh()->held_balance)->toBe(500.0)
+        ->and((float) $prize->amount)->toBe(950.0)
+        ->and((float) $prize->metadata['commission'])->toBe(50.0)
+        ->and((float) $prize->metadata['gain'])->toBe(450.0)
+        ->and((float) $winner->wallet->fresh()->available_balance)->toBe(1450.0)
+        ->and((float) $winner->wallet->fresh()->held_balance)->toBe(0.0)
         ->and((float) $loser->wallet->fresh()->available_balance)->toBe(500.0)
-        ->and((float) $loser->wallet->fresh()->held_balance)->toBe(0.0);
+        ->and((float) $loser->wallet->fresh()->held_balance)->toBe(0.0)
+        ->and((float) PlatformWallet::query()->sole()->available_balance)->toBe(50.0);
 });
 
-it('credits agarrar prize once when approved', function () {
-    $stream = Stream::factory()->live()->create();
+it('credits agarrar prize immediately on confirmation', function () {
+    $stream = Stream::factory()->live()->create(['commission_rate' => 10]);
     $winner = makeUserWithWallet(1000);
     $loser = makeUserWithWallet(1000);
     $service = app(BetService::class);
@@ -128,15 +138,14 @@ it('credits agarrar prize once when approved', function () {
     $service->createOffer($loser, $stream, BetSide::Verde, 500, BetModality::Dar, 80);
 
     closeOffers($stream);
-    app(SettlementService::class)->confirm($stream, StreamResult::Rojo);
+    app(SettlementService::class)->confirm($stream->fresh()->currentRoundModel(), StreamResult::Rojo);
 
     $prize = Movement::query()->where('type', MovementType::Premio)->sole();
-    $admin = Admin::factory()->create();
-    app(MovementService::class)->approve($prize, $admin);
 
     expect($prize->fresh()->status)->toBe(MovementStatus::Acreditado)
-        ->and((float) $winner->wallet->fresh()->available_balance)->toBe(1500.0)
-        ->and((float) $winner->wallet->fresh()->held_balance)->toBe(0.0);
+        ->and((float) $winner->wallet->fresh()->available_balance)->toBe(1450.0)
+        ->and((float) $winner->wallet->fresh()->held_balance)->toBe(0.0)
+        ->and((float) PlatformWallet::query()->sole()->available_balance)->toBe(50.0);
 });
 
 it('stores modality and percentage through controller', function () {
@@ -222,4 +231,68 @@ it('shows percentage options in steps of 10', function () {
         ->assertSee('value="90"', false)
         ->assertDontSee('value="61"', false)
         ->assertDontSee('value="89"', false);
+});
+
+it('charges side commission on dar/agarrar draw and refunds net stake', function () {
+    $stream = Stream::factory()->live()->create(['commission_rate' => 10]);
+    $dar = makeUserWithWallet(1000);
+    $agarra = makeUserWithWallet(1000);
+    $service = app(BetService::class);
+
+    $service->createOffer($dar, $stream, BetSide::Rojo, 500, BetModality::Dar, 80);
+    $service->createOffer($agarra, $stream, BetSide::Verde, 500, BetModality::Agarra, 80);
+
+    closeOffers($stream);
+    app(SettlementService::class)->confirm($stream->fresh()->currentRoundModel(), StreamResult::Empate);
+
+    $darRefund = Movement::query()->where('type', MovementType::Reembolso)->where('user_id', $dar->id)->latest('id')->firstOrFail();
+    $agarraRefund = Movement::query()->where('type', MovementType::Reembolso)->where('user_id', $agarra->id)->latest('id')->firstOrFail();
+
+    expect((float) $dar->wallet->fresh()->available_balance)->toBe(987.5)
+        ->and((float) $agarra->wallet->fresh()->available_balance)->toBe(987.5)
+        ->and((float) $darRefund->amount)->toBe(487.5)
+        ->and((float) $darRefund->metadata['commission'])->toBe(12.5)
+        ->and((float) $agarraRefund->amount)->toBe(487.5)
+        ->and((float) $agarraRefund->metadata['commission'])->toBe(12.5)
+        ->and((float) PlatformWallet::query()->sole()->available_balance)->toBe(25.0);
+});
+
+it('refunds dar/agarrar in full when the stream falls', function () {
+    $stream = Stream::factory()->live()->create(['commission_rate' => 10]);
+    $dar = makeUserWithWallet(1000);
+    $agarra = makeUserWithWallet(1000);
+    $service = app(BetService::class);
+
+    $service->createOffer($dar, $stream, BetSide::Rojo, 500, BetModality::Dar, 80);
+    $service->createOffer($agarra, $stream, BetSide::Verde, 500, BetModality::Agarra, 80);
+
+    closeOffers($stream);
+    app(SettlementService::class)->confirm($stream->fresh()->currentRoundModel(), StreamResult::Caida);
+
+    expect((float) $dar->wallet->fresh()->available_balance)->toBe(1000.0)
+        ->and((float) $dar->wallet->fresh()->held_balance)->toBe(0.0)
+        ->and((float) $agarra->wallet->fresh()->available_balance)->toBe(1000.0)
+        ->and((float) $agarra->wallet->fresh()->held_balance)->toBe(0.0)
+        ->and(Movement::query()->where('type', MovementType::Premio)->count())->toBe(0)
+        ->and((float) (PlatformWallet::query()->first()?->available_balance ?? 0))->toBe(0.0);
+});
+
+it('previews dar/agarrar commissions and net payouts', function () {
+    $stream = Stream::factory()->live()->create(['commission_rate' => 10]);
+    $dar = makeUserWithWallet(1000);
+    $agarra = makeUserWithWallet(1000);
+    $service = app(BetService::class);
+
+    $service->createOffer($dar, $stream, BetSide::Rojo, 500, BetModality::Dar, 80);
+    $service->createOffer($agarra, $stream, BetSide::Verde, 500, BetModality::Agarra, 80);
+
+    closeOffers($stream);
+
+    $plan = app(SettlementService::class)->preview($stream->fresh()->currentRoundModel(), StreamResult::Rojo);
+    $win = collect($plan['entries'])->firstWhere('outcome', 'win');
+
+    expect((float) $win['commission'])->toBe(40.0)
+        ->and((float) $win['payout'])->toBe(860.0)
+        ->and($plan['totals']['commission'])->toBe(40.0)
+        ->and($plan['totals']['payout'])->toBe(860.0);
 });

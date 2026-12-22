@@ -3,9 +3,8 @@
 namespace App\Models;
 
 use App\Enums\BetSide;
-use App\Enums\BetStatus;
 use App\Enums\StreamPlatform;
-use App\Enums\StreamResult;
+use App\Enums\StreamRoundStatus;
 use App\Enums\StreamStatus;
 use Database\Factories\StreamFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -14,10 +13,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'code', 'title', 'left_color', 'right_color', 'red_participant', 'green_participant', 'start_at', 'status',
-    'platform', 'embed_input', 'embed_src', 'source_href', 'result',
+    'platform', 'embed_input', 'embed_src', 'source_href',
     'commission_rate', 'created_by', 'finished_at',
 ])]
 class Stream extends Model
@@ -31,7 +31,6 @@ class Stream extends Model
             'start_at' => 'datetime',
             'status' => StreamStatus::class,
             'platform' => StreamPlatform::class,
-            'result' => StreamResult::class,
             'left_color' => BetSide::class,
             'right_color' => BetSide::class,
             'commission_rate' => 'decimal:2',
@@ -42,6 +41,23 @@ class Stream extends Model
     public function bets(): HasMany
     {
         return $this->hasMany(Bet::class);
+    }
+
+    public function rounds(): HasMany
+    {
+        return $this->hasMany(StreamRound::class)->orderBy('number');
+    }
+
+    public function currentRound(): HasOne
+    {
+        return $this->hasOne(StreamRound::class)->latestOfMany('number');
+    }
+
+    public function activeRound(): HasOne
+    {
+        return $this->hasOne(StreamRound::class)->ofMany([
+            'number' => 'max',
+        ], fn (Builder $query) => $query->whereIn('status', [StreamRoundStatus::ApuestasAbiertas, StreamRoundStatus::ConfirmandoGanador]));
     }
 
     public function comments(): HasMany
@@ -56,7 +72,7 @@ class Stream extends Model
 
     public function scopeLive(Builder $query): Builder
     {
-        return $query->whereIn('status', [StreamStatus::ApuestasAbiertas, StreamStatus::ConfirmandoGanador]);
+        return $query->where('status', StreamStatus::EnVivo);
     }
 
     public function scopeUpcoming(Builder $query): Builder
@@ -113,12 +129,7 @@ class Stream extends Model
 
     public function isLive(): bool
     {
-        return $this->status->isLive();
-    }
-
-    public function isConfirmingWinner(): bool
-    {
-        return $this->status === StreamStatus::ConfirmandoGanador;
+        return $this->status === StreamStatus::EnVivo;
     }
 
     public function isFinished(): bool
@@ -126,17 +137,43 @@ class Stream extends Model
         return $this->status === StreamStatus::Finalizada;
     }
 
+    public function currentRoundModel(): ?StreamRound
+    {
+        if ($this->relationLoaded('activeRound') && $this->getRelation('activeRound') !== null) {
+            return $this->getRelation('activeRound');
+        }
+
+        if ($this->relationLoaded('currentRound')) {
+            return $this->getRelation('currentRound');
+        }
+
+        return $this->rounds()->latest('number')->first();
+    }
+
+    public function activeRoundModel(): ?StreamRound
+    {
+        if ($this->relationLoaded('activeRound')) {
+            return $this->getRelation('activeRound');
+        }
+
+        return $this->rounds()->whereIn('status', [StreamRoundStatus::ApuestasAbiertas, StreamRoundStatus::ConfirmandoGanador])->latest('number')->first();
+    }
+
     public function acceptsOffers(): bool
     {
-        return $this->status === StreamStatus::ApuestasAbiertas;
+        return $this->status === StreamStatus::EnVivo && $this->activeRoundModel()?->acceptsOffers() === true;
+    }
+
+    public function isConfirmingWinner(): bool
+    {
+        return $this->status === StreamStatus::EnVivo && $this->activeRoundModel()?->isConfirmingWinner() === true;
     }
 
     public function pendingOffersCount(?string $side = null): int
     {
-        return $this->bets()
-            ->where('status', BetStatus::Pendiente)
-            ->when($side, fn (Builder $q) => $q->where('side', $side))
-            ->count();
+        $round = $this->activeRoundModel();
+
+        return $round?->pendingOffersCount($side) ?? 0;
     }
 
     public function leftColor(): BetSide

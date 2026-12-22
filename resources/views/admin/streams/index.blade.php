@@ -18,7 +18,7 @@
   </section>
 
   @include('admin.streams.partials.panel')
-<dialog class="admin-dialog stream-dialog" id="stream-dialog" aria-labelledby="stream-form-title" @if($errors->any()) data-open-on-load="true" @endif>
+<dialog class="admin-dialog stream-dialog" id="stream-dialog" aria-labelledby="stream-form-title" @if($errors->hasAny(['code', 'title', 'left_color', 'right_color', 'start_at', 'embed'])) data-open-on-load="true" @endif>
   <div class="modal-head">
     <div><h3 id="stream-form-title">Nueva transmisión</h3><p>Registra una corrida y su embed de Facebook, YouTube o Twitch.</p></div>
     <button class="modal-close" type="button" data-close aria-label="Cerrar">✕</button>

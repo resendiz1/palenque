@@ -95,7 +95,7 @@
                 <small>{{ $movement->user?->email }}</small>
               </td>
               <td><b>{{ $movement->type->label() }}</b><small>{{ $movement->reference ?: 'Operación' }}</small></td>
-              <td class="{{ $movement->type->isCredit() ? 'good' : 'negative' }}">{{ $movement->type->isCredit() ? '+' : '−' }}${{ number_format((float) $movement->amount, 2) }}</td>
+              <td class="{{ $movement->isCredit() ? 'good' : 'negative' }}">{{ $movement->isCredit() ? '+' : '−' }}${{ number_format((float) $movement->amount, 2) }}</td>
               <td>{{ $movement->methodLabel() ?: '—' }}</td>
               <td><span class="{{ $statusClass($movement->status) }}">{{ $movement->status->label() }}</span></td>
               <td>

@@ -108,6 +108,17 @@ class WalletService
         });
     }
 
+    public function deductAvailable(User $user, float $amount): void
+    {
+        DB::transaction(function () use ($user, $amount) {
+            $wallet = $this->lockWallet($user);
+            $this->assertAvailable($wallet, $amount);
+
+            $wallet->available_balance = round((float) $wallet->available_balance - $amount, 2);
+            $wallet->save();
+        });
+    }
+
     /**
      * Acredita una ganancia: libera la apuesta retenida y suma el premio al disponible.
      *

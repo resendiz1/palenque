@@ -25,14 +25,15 @@ class DashboardController extends Controller
             ->sum('amount');
 
         $streams = Stream::query()
-            ->whereIn('status', [StreamStatus::ApuestasAbiertas, StreamStatus::ConfirmandoGanador, StreamStatus::Programada])
-            ->orderByRaw("CASE status WHEN 'apuestas_abiertas' THEN 0 WHEN 'confirmando_ganador' THEN 1 ELSE 2 END")
+            ->with(['activeRound', 'currentRound'])
+            ->whereIn('status', [StreamStatus::EnVivo, StreamStatus::Programada])
+            ->orderByRaw("CASE status WHEN 'en_vivo' THEN 0 WHEN 'programada' THEN 1 ELSE 2 END")
             ->orderBy('start_at')
             ->limit(3)
             ->get();
 
         $activeBets = $user->bets()
-            ->with('stream')
+            ->with(['stream', 'round'])
             ->whereIn('status', [BetStatus::Emparejada, BetStatus::Pendiente])
             ->latest()
             ->limit(3)

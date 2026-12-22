@@ -67,7 +67,7 @@
       </section>
 
       <section class="chips-card">
-        <div class="panel-heading"><h3>Fichas disponibles</h3><span class="tiny-muted">1 ficha = 1 peso</span></div>
+        <div class="panel-heading"><h3>Fichas disponibles</h3></div>
         <div class="chips">
           @foreach($denominations as $denomination)
             <span>{{ $chip($denomination) }}</span>

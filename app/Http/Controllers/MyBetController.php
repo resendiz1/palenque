@@ -14,7 +14,7 @@ class MyBetController extends Controller
         $wallet = $user->wallet()->firstOrCreate(['user_id' => $user->id]);
 
         $bets = $user->bets()
-            ->with('stream')
+            ->with(['stream', 'round'])
             ->orderByRaw("CASE status WHEN 'pendiente' THEN 0 WHEN 'emparejada' THEN 1 WHEN 'ganada' THEN 2 WHEN 'perdida' THEN 3 WHEN 'reembolsada' THEN 4 ELSE 5 END")
             ->latest()
             ->get();

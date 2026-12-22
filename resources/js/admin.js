@@ -376,3 +376,43 @@ if (historyDialog) {
         if (historyBody) historyBody.replaceChildren();
     });
 }
+
+// Bloqueo de usuario
+const blockDialog = document.getElementById('block-user-dialog');
+const blockForm = document.getElementById('block-user-form');
+const blockTitle = document.getElementById('block-user-title');
+const blockSubtitle = document.getElementById('block-user-subtitle');
+const blockReason = document.getElementById('block-user-reason');
+
+document.querySelectorAll('[data-block-url]').forEach((button) => {
+    button.addEventListener('click', () => {
+        if (!blockDialog || !blockForm) return;
+
+        blockForm.action = button.dataset.blockUrl || '#';
+        if (blockTitle) blockTitle.textContent = `Bloquear a ${button.dataset.blockName || 'usuario'}`;
+        if (blockSubtitle) blockSubtitle.textContent = 'El usuario no podrá iniciar sesión mientras esté bloqueado.';
+        if (blockReason) blockReason.value = '';
+
+        if (typeof window.Palenque?.bootAjaxForms === 'function') window.Palenque.bootAjaxForms();
+
+        blockDialog.showModal();
+    });
+});
+
+blockDialog?.querySelectorAll('[data-close-block]').forEach((button) =>
+    button.addEventListener('click', () => blockDialog.close()),
+);
+
+blockDialog?.addEventListener('close', () => {
+    if (blockForm) {
+        blockForm.action = '#';
+        blockForm.querySelectorAll('[data-js-error]').forEach((node) => node.remove());
+        blockForm.querySelectorAll('.invalid').forEach((field) => {
+            field.classList.remove('invalid');
+            field.removeAttribute('aria-invalid');
+        });
+        const alert = blockForm.querySelector('.form-alert');
+        if (alert) alert.hidden = true;
+    }
+    if (blockReason) blockReason.value = '';
+});

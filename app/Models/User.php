@@ -31,6 +31,7 @@ class User extends Authenticatable
             'birthdate' => 'date',
             'phone_verified_at' => 'datetime',
             'identity_verified_at' => 'datetime',
+            'blocked_at' => 'datetime',
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
@@ -39,6 +40,11 @@ class User extends Authenticatable
             'notify_push' => 'boolean',
             'notify_promos' => 'boolean',
         ];
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->blocked_at !== null;
     }
 
     public function wallet(): HasOne

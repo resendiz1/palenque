@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\MovementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class UserController extends Controller
@@ -46,7 +47,7 @@ class UserController extends Controller
                 ->whereHas('bets', fn ($query) => $query
                     ->whereIn('status', [BetStatus::Pendiente, BetStatus::Emparejada])
                     ->whereHas('stream', fn ($stream) => $stream
-                        ->whereIn('status', [StreamStatus::ApuestasAbiertas, StreamStatus::ConfirmandoGanador])))
+                        ->where('status', StreamStatus::EnVivo)))
                 ->count(),
         ];
 
@@ -135,6 +136,37 @@ class UserController extends Controller
         return back()
             ->with('status', 'Verificación de '.$label.' registrada.')
             ->with('status_icon', 'user')
+            ->with('status_tone', 'success');
+    }
+
+    public function block(Request $request, User $user): RedirectResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
+
+        $user->forceFill([
+            'blocked_at' => now(),
+            'blocked_reason' => $data['reason'],
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        return back()
+            ->with('status', 'Usuario bloqueado.')
+            ->with('status_icon', 'shield')
+            ->with('status_tone', 'warning');
+    }
+
+    public function unblock(User $user): RedirectResponse
+    {
+        $user->forceFill([
+            'blocked_at' => null,
+            'blocked_reason' => null,
+        ])->save();
+
+        return back()
+            ->with('status', 'Usuario desbloqueado.')
+            ->with('status_icon', 'shield')
             ->with('status_tone', 'success');
     }
 

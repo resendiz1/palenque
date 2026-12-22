@@ -23,25 +23,26 @@
 
     @forelse($streams as $stream)
       @if($loop->first && $stream->isLive())
+        @php $activeRound = $stream->activeRound ?? $stream->currentRound; @endphp
         <article class="match-card">
           <div class="match-cover cover-live">
-            <div class="cover-top"><span class="live-pill"><i></i> EN VIVO</span><span class="event-code">PALENQUE · {{ $stream->code }}</span></div>
+            <div class="cover-top"><span class="live-pill"><i></i> EN VIVO</span><span class="event-code">PALENQUE · {{ $stream->code }}@if($activeRound) · JUGADA {{ $activeRound->number }}@endif</span></div>
             <div class="video-placeholder"><div class="play">▶</div><span>VISTA PREVIA DE LA TRANSMISIÓN</span><small>La transmisión se muestra al entrar a la sala</small></div>
             <div class="cover-bottom"><span>◉ {{ $stream->embedUrl() ? 'Transmisión configurada' : 'Sin embed configurado' }}</span><span>Transmitiendo ahora</span></div>
           </div>
           <div class="match-content">
             <div class="match-title">
               <div><h3>{{ $stream->title }}</h3><p>{{ $stream->start_at?->format('d M, H:i') }}</p></div>
-              <span class="{{ $stream->acceptsOffers() ? 'status-open' : 'status-review' }}">{{ $stream->acceptsOffers() ? 'Participaciones abiertas' : 'Confirmando ganador' }}</span>
+              <span class="{{ $activeRound?->acceptsOffers() ? 'status-open' : 'status-review' }}">{{ $activeRound?->acceptsOffers() ? 'Participaciones abiertas' : ($activeRound?->isConfirmingWinner() ? 'Confirmando ganador' : 'Entre jugadas') }}</span>
             </div>
             @php
               $leftColor = $stream->leftColor();
               $rightColor = $stream->rightColor();
             @endphp
             <div class="duel">
-              <div class="duel-side side-a side-{{ $leftColor->value }}"><span class="side-label">{{ $leftColor->label() }}</span><b>{{ $stream->participantFor($leftColor) ?: 'Por definir' }}</b><small>Ofertas disponibles: {{ str_pad((string) $stream->pendingOffersCount($leftColor->value), 2, '0', STR_PAD_LEFT) }}</small></div>
+              <div class="duel-side side-a side-{{ $leftColor->value }}"><span class="side-label">{{ $leftColor->label() }}</span><b>{{ $stream->participantFor($leftColor) ?: 'Por definir' }}</b><small>Ofertas disponibles: {{ str_pad((string) ($activeRound?->pendingOffersCount($leftColor->value) ?? 0), 2, '0', STR_PAD_LEFT) }}</small></div>
               <div class="versus">VS</div>
-              <div class="duel-side side-b side-{{ $rightColor->value }}"><span class="side-label">{{ $rightColor->label() }}</span><b>{{ $stream->participantFor($rightColor) ?: 'Por definir' }}</b><small>Ofertas disponibles: {{ str_pad((string) $stream->pendingOffersCount($rightColor->value), 2, '0', STR_PAD_LEFT) }}</small></div>
+              <div class="duel-side side-b side-{{ $rightColor->value }}"><span class="side-label">{{ $rightColor->label() }}</span><b>{{ $stream->participantFor($rightColor) ?: 'Por definir' }}</b><small>Ofertas disponibles: {{ str_pad((string) ($activeRound?->pendingOffersCount($rightColor->value) ?? 0), 2, '0', STR_PAD_LEFT) }}</small></div>
             </div>
             <div class="match-footer">
               <div class="match-meta"><span>◷ Inicio {{ $stream->start_at?->format('H:i') ?? '--:--' }}</span><span>⇄ Emparejamiento directo</span></div>

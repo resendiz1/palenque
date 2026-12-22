@@ -1,8 +1,12 @@
 @php
     $streamBadge = fn ($status) => match ($status) {
-        \App\Enums\StreamStatus::ApuestasAbiertas => 'status-open',
-        \App\Enums\StreamStatus::ConfirmandoGanador => 'status-review',
+        \App\Enums\StreamStatus::EnVivo => $activeRound?->status === \App\Enums\StreamRoundStatus::ConfirmandoGanador ? 'status-review' : 'status-open',
         \App\Enums\StreamStatus::Programada => 'status-soon',
+        default => 'status-done',
+    };
+    $roundBadge = fn ($status) => match ($status) {
+        \App\Enums\StreamRoundStatus::ApuestasAbiertas => 'status-open',
+        \App\Enums\StreamRoundStatus::ConfirmandoGanador => 'status-review',
         default => 'status-done',
     };
     $currentQuery = request()->query();
@@ -52,59 +56,85 @@
           @if($selectedStream->status === \App\Enums\StreamStatus::Programada)
             <form method="POST" action="{{ route('admin.streams.publish', $selectedStream) }}" style="display:contents">
               @csrf
-              <button class="button button-primary" type="submit">● Publicar</button>
+              <button class="button button-primary" type="submit">● Publicar y abrir jugada</button>
             </form>
           @endif
-          @if($selectedStream->acceptsOffers())
-            <form method="POST" action="{{ route('admin.streams.close', $selectedStream) }}" style="display:contents" data-confirm="¿Cerrar las participaciones de esta transmisión?">
+          @if($activeRound?->acceptsOffers())
+            <form method="POST" action="{{ route('admin.rounds.close', $activeRound) }}" style="display:contents" data-confirm="¿Cerrar las participaciones de la jugada {{ $activeRound->number }}?">
               @csrf
               <button class="button button-outline" type="submit">⊘ Cerrar participaciones</button>
             </form>
-          @endif
-          @if($selectedStream->isConfirmingWinner())
-            <a class="button button-primary" href="{{ route('admin.results.confirm', ['stream' => $selectedStream, 'result' => 'rojo']) }}">✓ Confirmar ganador</a>
+            <a class="button button-primary" href="{{ route('admin.results.confirm', ['round' => $activeRound, 'result' => 'rojo']) }}">✓ Confirmar ganador</a>
+          @elseif($activeRound?->isConfirmingWinner())
+            <a class="button button-primary" href="{{ route('admin.results.confirm', ['round' => $activeRound, 'result' => 'rojo']) }}">✓ Confirmar ganador</a>
+          @elseif($selectedStream->isLive())
+            <form method="POST" action="{{ route('admin.streams.rounds.open', $selectedStream) }}" style="display:contents">
+              @csrf
+              <button class="button button-primary" type="submit">＋ Abrir nueva jugada</button>
+            </form>
+            <form method="POST" action="{{ route('admin.streams.finish', $selectedStream) }}" style="display:contents" data-confirm="¿Finalizar esta transmisión? Ya no podrás abrir nuevas jugadas.">
+              @csrf
+              <button class="button button-outline" type="submit">■ Finalizar transmisión</button>
+            </form>
           @endif
         </div>
 
-        @if($selectedStream->isConfirmingWinner())
-          <p class="form-note" style="text-align:left;margin-top:10px">Las participaciones están cerradas. Revisa la vista previa de ganadores, comisión y premios antes de publicar el resultado.</p>
+        @if($activeRound?->acceptsOffers())
+          <p class="form-note" style="text-align:left;margin-top:10px">Jugada {{ $activeRound->number }} abierta. Al confirmar el ganador, los premios se pagarán al instante y la transmisión seguirá en vivo para otra jugada.</p>
+        @elseif($activeRound?->isConfirmingWinner())
+          <p class="form-note" style="text-align:left;margin-top:10px">Jugada {{ $activeRound->number }} con participaciones cerradas. Revisa la vista previa antes de publicar el resultado.</p>
+        @elseif($selectedStream->isLive())
+          <p class="form-note" style="text-align:left;margin-top:10px">No hay jugada activa. Abre una nueva jugada cuando estés listo o finaliza la transmisión.</p>
+        @elseif($selectedStream->isFinished())
+          <p class="form-note" style="text-align:left;margin-top:10px">Transmisión finalizada. El historial de jugadas queda disponible abajo.</p>
         @endif
 
-        @if($selectedStream->isFinished() && $selectedStream->result)
-          <p class="form-note" style="text-align:left;margin-top:10px">Resultado publicado: <b style="color:var(--text)">{{ $selectedStream->result->label() }}</b>. Los premios quedan sujetos a aprobación en la bandeja de movimientos.</p>
-        @endif
-
-        @if($prizeMovements->isNotEmpty())
-          <div class="panel-heading" style="margin:16px 0 6px"><div><h3>Pagos de premios pendientes</h3><p>Aprueba para acreditar el premio o rechaza para devolver la participación retenida.</p></div><span class="tiny-muted">{{ $prizeMovements->count() }} por revisar</span></div>
-          <div class="table-wrap">
-            <table class="admin-table">
-              <thead><tr><th>GANADOR</th><th>MONTO</th><th>REFERENCIA</th><th>ACCIONES</th></tr></thead>
-              <tbody>
-                @foreach($prizeMovements as $movement)
-                  <tr>
-                    <td><b>{{ $movement->user?->displayName() ?? 'Usuario' }}</b><small>{{ $movement->user?->email }}</small></td>
-                    <td class="good">+${{ number_format((float) $movement->amount, 2) }}</td>
-                    <td><small>{{ $movement->reference ?: 'Premio' }}</small></td>
-                    <td>
-                      <form method="POST" action="{{ route('admin.movements.approve', $movement) }}" style="display:inline">
-                        @csrf
-                        <button class="row-action approve" type="submit">Aprobar</button>
-                      </form>
-                      <form method="POST" action="{{ route('admin.movements.reject', $movement) }}" style="display:inline" data-confirm="¿Rechazar este premio y devolver la participación retenida?">
-                        @csrf
-                        <button class="row-action reject" type="submit">Rechazar</button>
-                      </form>
-                    </td>
-                  </tr>
-                @endforeach
-              </tbody>
-            </table>
-          </div>
-        @endif
+        <div class="panel-heading" style="margin-top:16px;margin-bottom:8px"><div><h3>Historial de jugadas</h3><p>Cada jugada se liquida por separado.</p></div></div>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>JUGADA</th><th>ESTADO</th><th>RESULTADO</th><th>PARTICIPACIONES</th><th>FECHA</th></tr></thead>
+            <tbody>
+              @forelse($rounds as $round)
+                <tr>
+                  <td><b>Jugada {{ $round->number }}</b></td>
+                  <td><span class="status-badge {{ $roundBadge($round->status) }}">{{ strtoupper($round->status->label()) }}</span></td>
+                  <td>{{ $round->result?->label() ?? '—' }}</td>
+                  <td>{{ $round->matched_bets_count ?? 0 }} emparejadas</td>
+                  <td>{{ ($round->finished_at ?? $round->opened_at ?? $round->created_at)?->format('d M, H:i') }}</td>
+                </tr>
+              @empty
+                <tr><td colspan="5"><p class="form-note">Esta transmisión aún no tiene jugadas.</p></td></tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
       @endif
     </section>
 
     <aside class="admin-side">
+      <section class="panel">
+        <div class="panel-heading"><div><h3>Monedero de plataforma</h3><p>Comisiones cobradas al confirmar resultados.</p></div></div>
+        <strong style="font-size:26px">${{ number_format($platformBalance, 2) }}</strong>
+        <p class="form-note" style="text-align:left">Saldo acumulado por comisiones de la plataforma.</p>
+      </section>
+
+      <section class="panel stream-queue">
+        <div class="panel-heading"><div><h3>Comisiones recientes</h3><p>Últimos cobros acreditados a la plataforma.</p></div></div>
+        <div class="stream-list">
+          @forelse($platformMovements as $movement)
+            <div class="stream-row">
+              <div style="min-width:0">
+                <b style="display:block;font-size:12px">{{ $movement->reference ?: 'Comisión' }}</b>
+                <small style="color:var(--muted);font-size:11px">{{ $movement->stream?->code ?? 'N/D' }}{{ $movement->round ? ' · Jugada '.$movement->round->number : '' }} · {{ $movement->created_at->format('d M, H:i') }}</small>
+              </div>
+              <strong class="good" style="white-space:nowrap">+${{ number_format((float) $movement->amount, 2) }}</strong>
+            </div>
+          @empty
+            <p class="form-note">Aún no hay comisiones registradas.</p>
+          @endforelse
+        </div>
+      </section>
+
       <section class="panel stream-queue">
         <div class="panel-heading"><div><h3>Cola de transmisiones</h3><p>Selecciona una para previsualizar o editar.</p></div></div>
         <div class="stream-list">
@@ -123,11 +153,12 @@
                   'embed_url' => $stream->embedUrl(),
                   'source_href' => $stream->source_href,
               ];
+              $rowRound = $stream->activeRound ?? $stream->currentRound;
             @endphp
             <div class="stream-row">
               <a href="{{ route('admin.streams.index', array_merge($currentQuery, ['stream' => $stream->id])) }}" style="min-width:0">
                 <b style="display:block;font-size:12px">{{ $stream->code }} · {{ $stream->title }}</b>
-                <small style="color:var(--muted);font-size:11px">{{ $stream->status->label() }} · {{ match ($stream->status) { \App\Enums\StreamStatus::ApuestasAbiertas => 'Participaciones abiertas', \App\Enums\StreamStatus::ConfirmandoGanador => 'Cerradas · por confirmar', \App\Enums\StreamStatus::Finalizada => 'Resultado publicado', default => 'Sin publicar' } }}</small>
+                <small style="color:var(--muted);font-size:11px">{{ $stream->status->label() }}{{ $rowRound ? ' · Jugada '.$rowRound->number : '' }}</small>
               </a>
               <div class="stream-row-actions">
                 <button class="row-action" type="button" data-edit-stream="{{ json_encode($streamEdit) }}">Editar</button>
@@ -145,4 +176,3 @@
       </section>
     </aside>
   </div>
-</div>

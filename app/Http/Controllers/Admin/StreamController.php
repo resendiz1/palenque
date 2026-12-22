@@ -3,18 +3,20 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\BetSide;
-use App\Enums\MovementStatus;
-use App\Enums\MovementType;
 use App\Enums\StreamPlatform;
+use App\Enums\StreamRoundStatus;
 use App\Enums\StreamStatus;
 use App\Http\Controllers\Controller;
-use App\Models\Movement;
+use App\Models\PlatformMovement;
+use App\Models\PlatformWallet;
 use App\Models\Stream;
+use App\Models\StreamRound;
 use App\Services\StreamEmbedResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -25,10 +27,7 @@ class StreamController extends Controller
 
     public function index(Request $request): View
     {
-        $streams = Stream::query()
-            ->orderByRaw("CASE status WHEN 'apuestas_abiertas' THEN 0 WHEN 'confirmando_ganador' THEN 1 WHEN 'programada' THEN 2 ELSE 3 END")
-            ->orderByDesc('start_at')
-            ->get();
+        $streams = $this->streams();
 
         $selectedStream = $streams->firstWhere('id', (int) $request->query('stream')) ?? $streams->first();
 
@@ -126,33 +125,107 @@ class StreamController extends Controller
             throw ValidationException::withMessages(['embed' => 'Configura un embed válido antes de publicar.']);
         }
 
-        if ($stream->isFinished() || $stream->isConfirmingWinner()) {
-            throw ValidationException::withMessages(['status' => 'Esta transmisión ya no puede volver a abrir participaciones.']);
+        if ($stream->isFinished()) {
+            throw ValidationException::withMessages(['status' => 'Esta transmisión ya fue finalizada.']);
         }
 
-        $stream->update([
-            'status' => StreamStatus::ApuestasAbiertas,
-            'start_at' => $stream->start_at ?? now(),
-        ]);
+        DB::transaction(function () use ($stream) {
+            $locked = Stream::query()->whereKey($stream->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === StreamStatus::Programada) {
+                $locked->update([
+                    'status' => StreamStatus::EnVivo,
+                    'start_at' => $locked->start_at ?? now(),
+                ]);
+            }
+
+            $hasActiveRound = $locked->rounds()->active()->exists();
+
+            if (! $hasActiveRound && ! $locked->rounds()->exists()) {
+                $locked->rounds()->create([
+                    'number' => 1,
+                    'status' => StreamRoundStatus::ApuestasAbiertas,
+                    'opened_at' => now(),
+                ]);
+            }
+        });
 
         return back()
-            ->with('status', 'Transmisión publicada. Las participaciones están abiertas.')
+            ->with('status', 'Transmisión publicada. La jugada 1 está abierta.')
             ->with('status_icon', 'stream')
             ->with('status_tone', 'success');
     }
 
-    public function closeOffers(Stream $stream): RedirectResponse
+    public function openRound(Stream $stream): RedirectResponse
     {
-        if (! $stream->acceptsOffers()) {
-            throw ValidationException::withMessages(['status' => 'Las participaciones de esta transmisión ya están cerradas.']);
+        DB::transaction(function () use ($stream) {
+            $locked = Stream::query()->whereKey($stream->id)->lockForUpdate()->firstOrFail();
+
+            if (! $locked->isLive()) {
+                throw ValidationException::withMessages(['status' => 'Solo puedes abrir jugadas en una transmisión en vivo.']);
+            }
+
+            if ($locked->rounds()->active()->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages(['status' => 'Ya hay una jugada activa en esta transmisión.']);
+            }
+
+            $number = (int) $locked->rounds()->max('number') + 1;
+
+            $locked->rounds()->create([
+                'number' => $number,
+                'status' => StreamRoundStatus::ApuestasAbiertas,
+                'opened_at' => now(),
+            ]);
+        });
+
+        return back()
+            ->with('status', 'Nueva jugada abierta. Las participaciones están disponibles.')
+            ->with('status_icon', 'stream')
+            ->with('status_tone', 'success');
+    }
+
+    public function closeOffers(StreamRound $round): RedirectResponse
+    {
+        $round->loadMissing('stream');
+
+        if (! $round->acceptsOffers() || $round->stream->status !== StreamStatus::EnVivo) {
+            throw ValidationException::withMessages(['status' => 'Las participaciones de esta jugada ya están cerradas.']);
         }
 
-        $stream->update(['status' => StreamStatus::ConfirmandoGanador]);
+        $round->update([
+            'status' => StreamRoundStatus::ConfirmandoGanador,
+            'closed_at' => now(),
+        ]);
 
         return back()
             ->with('status', 'Participaciones cerradas. Confirma el ganador para publicar el resultado.')
             ->with('status_icon', 'stream')
             ->with('status_tone', 'warning');
+    }
+
+    public function finishStream(Stream $stream): RedirectResponse
+    {
+        DB::transaction(function () use ($stream) {
+            $locked = Stream::query()->whereKey($stream->id)->lockForUpdate()->firstOrFail();
+
+            if (! $locked->isLive()) {
+                throw ValidationException::withMessages(['status' => 'Esta transmisión no está en vivo.']);
+            }
+
+            if ($locked->rounds()->active()->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages(['status' => 'Finaliza la jugada activa antes de cerrar la transmisión.']);
+            }
+
+            $locked->update([
+                'status' => StreamStatus::Finalizada,
+                'finished_at' => now(),
+            ]);
+        });
+
+        return back()
+            ->with('status', 'Transmisión finalizada.')
+            ->with('status_icon', 'stream')
+            ->with('status_tone', 'success');
     }
 
     public function destroy(Stream $stream): RedirectResponse
@@ -207,33 +280,41 @@ class StreamController extends Controller
     }
 
     /**
-     * @return array{streams: \Illuminate\Database\Eloquent\Collection<int, Stream>, selectedStream: ?Stream, prizeMovements: Collection<int, Movement>}
+     * @return Collection<int, Stream>
+     */
+    private function streams(): Collection
+    {
+        return Stream::query()
+            ->with(['activeRound', 'currentRound'])
+            ->orderByRaw("CASE status WHEN 'en_vivo' THEN 0 WHEN 'programada' THEN 1 ELSE 2 END")
+            ->orderByDesc('start_at')
+            ->get();
+    }
+
+    /**
+     * @return array{streams: Collection<int, Stream>, selectedStream: ?Stream, activeRound: ?StreamRound, rounds: Collection<int, StreamRound>, platformBalance: float, platformMovements: Collection<int, PlatformMovement>}
      */
     private function panelData(?Stream $selectedStream = null): array
     {
-        $streams = Stream::query()
-            ->orderByRaw("CASE status WHEN 'apuestas_abiertas' THEN 0 WHEN 'confirmando_ganador' THEN 1 WHEN 'programada' THEN 2 ELSE 3 END")
-            ->orderByDesc('start_at')
-            ->get();
+        $streams = $this->streams();
 
         $selectedStream = $selectedStream
-            ? $streams->firstWhere('id', $selectedStream->id) ?? $selectedStream->fresh()
+            ? $streams->firstWhere('id', $selectedStream->id) ?? $selectedStream->loadMissing(['activeRound', 'currentRound'])
             : $streams->first();
 
-        $prizeMovements = $selectedStream
-            ? Movement::query()
-                ->with('user')
-                ->where('stream_id', $selectedStream->id)
-                ->where('type', MovementType::Premio)
-                ->where('status', MovementStatus::Pendiente)
-                ->latest()
-                ->get()
+        $wallet = PlatformWallet::query()->first();
+        $rounds = $selectedStream
+            ? $selectedStream->rounds()->withCount(['bets as matched_bets_count' => fn ($query) => $query->where('status', 'emparejada')])->orderByDesc('number')->get()
             : collect();
+        $activeRound = $selectedStream?->activeRoundModel();
 
         return [
             'streams' => $streams,
             'selectedStream' => $selectedStream,
-            'prizeMovements' => $prizeMovements,
+            'activeRound' => $activeRound,
+            'rounds' => $rounds,
+            'platformBalance' => (float) ($wallet?->available_balance ?? 0),
+            'platformMovements' => PlatformMovement::query()->with(['stream', 'round'])->latest()->limit(8)->get(),
         ];
     }
 

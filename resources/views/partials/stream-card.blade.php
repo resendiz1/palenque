@@ -1,10 +1,11 @@
 @php
     $isLive = $stream->isLive();
     $isUpcoming = $stream->status === \App\Enums\StreamStatus::Programada;
-    $isConfirming = $stream->isConfirmingWinner();
+    $activeRound = $stream->activeRound ?? $stream->currentRound;
+    $isConfirming = $activeRound?->isConfirmingWinner() ?? false;
     $isFinished = $stream->isFinished();
-    $redOffers = $stream->pendingOffersCount('rojo');
-    $greenOffers = $stream->pendingOffersCount('verde');
+    $redOffers = $activeRound?->pendingOffersCount('rojo') ?? 0;
+    $greenOffers = $activeRound?->pendingOffersCount('verde') ?? 0;
 @endphp
 <a class="match-card compact-match {{ $isUpcoming ? 'upcoming' : '' }}" href="{{ route('streams.show', $stream) }}">
   <div class="compact-thumb {{ $isUpcoming ? 'upcoming-thumb' : '' }}">
@@ -25,14 +26,16 @@
         <h3>{{ $stream->title }}</h3>
         <p>{{ $stream->code }} · {{ $stream->start_at?->format('d M, H:i') ?? 'Sin fecha' }}</p>
       </div>
-      @if($stream->acceptsOffers())
-        <span class="status-open">Participaciones abiertas</span>
+      @if($activeRound?->acceptsOffers())
+        <span class="status-open">Jugada {{ $activeRound->number }} · Abierta</span>
       @elseif($isConfirming)
-        <span class="status-review">Confirmando ganador</span>
+        <span class="status-review">Jugada {{ $activeRound->number }} · Confirmando</span>
       @elseif($isUpcoming)
         <span class="status-soon">Aún no disponible</span>
       @elseif($isFinished)
-        <span class="status-done">{{ $stream->result?->label() ?? 'Finalizada' }}</span>
+        <span class="status-done">{{ $activeRound?->result?->label() ?? 'Finalizada' }}</span>
+      @elseif($isLive)
+        <span class="status-review">Entre jugadas</span>
       @else
         <span class="status-review">Participaciones cerradas</span>
       @endif
@@ -43,11 +46,5 @@
       <span><b>VERDE</b> {{ $stream->green_participant ?: 'Por definir' }}</span>
     </div>
   </div>
-  @if($isLive)
-    <span class="button button-outline">Ver sala →</span>
-  @elseif($isUpcoming)
-    <span class="button button-outline">Próximamente</span>
-  @else
-    <span class="button button-outline">Ver resultados →</span>
-  @endif
+  <span class="button button-primary">Entrar a la sala <span>→</span></span>
 </a>

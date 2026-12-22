@@ -10,7 +10,6 @@
         \App\Enums\MovementStatus::Retenido => 'status-review',
         default => 'status-soon',
     };
-    $isCredit = fn ($movement) => $movement->type->isCredit() || ($movement->type === \App\Enums\MovementType::Ajuste && $movement->status === \App\Enums\MovementStatus::Acreditado);
 @endphp
 
 @section('content')
@@ -84,7 +83,7 @@
             <tr>
               <td>{{ $movement->created_at->format('d M, H:i') }}</td>
               <td><b>{{ $movement->type->label() }}</b><small>{{ $movement->reference ?: ($movement->bet?->stream?->code ?? 'Operación de cuenta') }}</small></td>
-              <td class="{{ $isCredit($movement) ? 'good' : 'negative' }}">{{ $isCredit($movement) ? '+' : '−' }}${{ number_format((float) $movement->amount, 2) }}</td>
+              <td class="{{ $movement->isCredit() ? 'good' : 'negative' }}">{{ $movement->isCredit() ? '+' : '−' }}${{ number_format((float) $movement->amount, 2) }}</td>
               <td>{{ $movement->balance_after !== null ? '$'.number_format((float) $movement->balance_after, 2) : '—' }}</td>
               <td><span class="{{ $statusClass($movement->status) }}">{{ $movement->status->label() }}</span></td>
             </tr>

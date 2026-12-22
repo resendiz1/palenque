@@ -475,29 +475,32 @@ const updateSummary = (form) => {
     if (percentageRow) percentageRow.hidden = !hasModality;
     if (gainRow) gainRow.hidden = !hasModality;
     if (lossRow) lossRow.hidden = !hasModality;
-    if (commissionRow) commissionRow.hidden = hasModality;
-    if (prizeRow) prizeRow.hidden = hasModality;
+    if (commissionRow) commissionRow.hidden = false;
+    if (prizeRow) prizeRow.hidden = false;
     if (clearButton) clearButton.disabled = amountCents <= 0;
     if (submitButton) submitButton.disabled = amountCents <= 0;
 
     if (modalityNode) modalityNode.textContent = hasModality ? (modality === 'agarra' ? 'AGARRAR' : 'DAR') : 'Sin modalidad';
     if (percentageNode) percentageNode.textContent = hasModality ? `${percentage}%` : '—';
 
-    if (gainNode || lossNode) {
-        const percentCents = Math.round((amountCents * percentage) / 100);
-        const gainCents = modality === 'agarra' ? amountCents : percentCents;
-        const lossCents = modality === 'agarra' ? percentCents : amountCents;
-        if (gainNode) gainNode.textContent = format(fromCents(hasModality ? gainCents : 0));
-        if (lossNode) lossNode.textContent = format(fromCents(hasModality ? lossCents : 0));
-    }
-
     const commissionRate = Number(form.dataset.commissionRate || 0);
+    const percentCents = Math.round((amountCents * percentage) / 100);
+    const gainCents = modality === 'agarra' ? amountCents : percentCents;
+    const lossCents = modality === 'agarra' ? percentCents : amountCents;
+    const winProfitCents = hasModality ? gainCents : amountCents;
+    const grossPayoutCents = amountCents + winProfitCents;
+    const commissionCents = Math.round((winProfitCents * commissionRate) / 100);
+    const payoutCents = grossPayoutCents - commissionCents;
+    const netProfitCents = payoutCents - amountCents;
+
+    if (gainNode) gainNode.textContent = format(fromCents(hasModality ? netProfitCents : 0));
+    if (lossNode) lossNode.textContent = format(fromCents(hasModality ? lossCents : 0));
+
     if (commissionNode) {
-        commissionNode.textContent = format(Math.round(((amount * commissionRate) / 100) * 100) / 100);
+        commissionNode.textContent = format(fromCents(commissionCents));
     }
     if (prizeNode) {
-        const commission = (amount * commissionRate) / 100;
-        prizeNode.textContent = format(Math.round((amount * 2 - commission) * 100) / 100);
+        prizeNode.textContent = format(fromCents(payoutCents));
     }
 
     if (form.id === 'offer-form' && form.dataset.available !== undefined) {
@@ -911,3 +914,44 @@ document.querySelectorAll('[data-auto-hide]').forEach((node) => {
         node.hidden = true;
     }, Number.isFinite(duration) && duration > 0 ? duration : 5000);
 });
+
+const topnav = document.querySelector('.topnav');
+const navToggle = topnav?.querySelector('.nav-toggle');
+const primaryNav = topnav?.querySelector('.nav-scroll');
+
+const setNavOpen = (open) => {
+    if (!topnav || !navToggle) return;
+    topnav.classList.toggle('menu-open', open);
+    navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    navToggle.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
+};
+
+if (topnav && navToggle && primaryNav) {
+    navToggle.addEventListener('click', () => {
+        setNavOpen(!topnav.classList.contains('menu-open'));
+    });
+
+    primaryNav.addEventListener('click', (event) => {
+        const link = event.target.closest('a.nav-link');
+        if (link) setNavOpen(false);
+    });
+
+    document.addEventListener('click', (event) => {
+        if (!topnav.classList.contains('menu-open')) return;
+        if (topnav.contains(event.target)) return;
+        setNavOpen(false);
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !topnav.classList.contains('menu-open')) return;
+        setNavOpen(false);
+        navToggle.focus();
+    });
+
+    const desktopNav = window.matchMedia('(min-width: 961px)');
+    const syncNav = () => {
+        if (desktopNav.matches) setNavOpen(false);
+    };
+    if (desktopNav.addEventListener) desktopNav.addEventListener('change', syncNav);
+    else desktopNav.addListener(syncNav);
+}

@@ -4,19 +4,20 @@ namespace App\Services;
 
 use App\Enums\BetSide;
 use App\Enums\BetStatus;
-use App\Enums\MovementStatus;
-use App\Enums\MovementType;
 use App\Enums\StreamResult;
+use App\Enums\StreamRoundStatus;
 use App\Enums\StreamStatus;
 use App\Models\Bet;
-use App\Models\Movement;
-use App\Models\Stream;
+use App\Models\StreamRound;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SettlementService
 {
-    public function __construct(private readonly WalletService $wallet) {}
+    public function __construct(
+        private readonly WalletService $wallet,
+        private readonly PlatformWalletService $platformWallet,
+    ) {}
 
     /**
      * @return array{
@@ -24,20 +25,43 @@ class SettlementService
      *     totals: array{stake: float, commission: float, payout: float, refunded: float, refund_commission: float}
      * }
      */
-    public function preview(Stream $stream, StreamResult $result): array
+    public function preview(StreamRound $round, StreamResult $result): array
     {
-        return $this->plan($stream, $result);
+        $round->loadMissing('stream');
+
+        return $this->plan($round, $result);
     }
 
-    public function confirm(Stream $stream, StreamResult $result): void
+    public function confirm(StreamRound $round, StreamResult $result): void
     {
-        DB::transaction(function () use ($stream, $result) {
-            $locked = Stream::query()->whereKey($stream->id)->lockForUpdate()->firstOrFail();
+        DB::transaction(function () use ($round, $result) {
+            $locked = StreamRound::query()->whereKey($round->id)->with('stream')->lockForUpdate()->firstOrFail();
+            $stream = $locked->stream;
 
-            if ($locked->status !== StreamStatus::ConfirmandoGanador) {
+            if ($locked->isFinished()) {
                 throw ValidationException::withMessages([
-                    'result' => 'Primero cierra las participaciones para confirmar el ganador.',
+                    'result' => 'Esta jugada ya fue finalizada.',
                 ]);
+            }
+
+            if ($stream->status !== StreamStatus::EnVivo) {
+                throw ValidationException::withMessages([
+                    'result' => 'Esta transmisión no puede confirmarse en su estado actual.',
+                ]);
+            }
+
+            if (! $locked->acceptsOffers() && ! $locked->isConfirmingWinner()) {
+                throw ValidationException::withMessages([
+                    'result' => 'Esta jugada no puede confirmarse en su estado actual.',
+                ]);
+            }
+
+            if ($locked->acceptsOffers()) {
+                $locked->update([
+                    'status' => StreamRoundStatus::ConfirmandoGanador,
+                    'closed_at' => $locked->closed_at ?? now(),
+                ]);
+                $locked->status = StreamRoundStatus::ConfirmandoGanador;
             }
 
             $plan = $this->plan($locked, $result, lock: true);
@@ -51,8 +75,9 @@ class SettlementService
             }
 
             $locked->update([
-                'status' => StreamStatus::Finalizada,
+                'status' => StreamRoundStatus::Finalizada,
                 'result' => $result,
+                'closed_at' => $locked->closed_at ?? now(),
                 'finished_at' => now(),
             ]);
         });
@@ -61,35 +86,45 @@ class SettlementService
     /**
      * @param  array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}  $entry
      */
-    private function registerPrize(Stream $stream, StreamResult $result, array $entry): void
+    private function registerPrize(StreamRound $round, StreamResult $result, array $entry): void
     {
         $bet = $entry['bet'];
+        $stream = $round->stream;
 
         $bet->update([
             'status' => BetStatus::Ganada,
             'payout' => $entry['payout'],
         ]);
 
-        Movement::query()->create([
-            'user_id' => $bet->user_id,
-            'type' => MovementType::Premio,
-            'amount' => $entry['payout'],
-            'method' => 'Saldo',
-            'status' => MovementStatus::Pendiente,
-            'reference' => $stream->code.' · Premio '.$bet->side->label(),
+        $this->wallet->settleWin($bet->user, $entry['stake'], $entry['payout'], [
             'bet_id' => $bet->id,
             'stream_id' => $stream->id,
+            'stream_round_id' => $round->id,
+            'reference' => $stream->code.' · Jugada '.$round->number.' · Premio '.$bet->side->label(),
+            'method' => 'Saldo',
             'metadata' => [
                 'stake' => $entry['stake'],
                 'commission' => $entry['commission'],
                 'result' => $result->value,
                 'stream_id' => $stream->id,
+                'stream_round_id' => $round->id,
+                'round_number' => $round->number,
                 'bet_id' => $bet->id,
                 'modality' => $bet->modality?->value,
                 'percentage' => $bet->percentage,
                 'gain' => round($entry['payout'] - $entry['stake'], 2),
             ],
         ]);
+
+        $this->platformWallet->creditCommission($entry['commission'], $stream, $bet, [
+            'reference' => $stream->code.' · Jugada '.$round->number.' · Comisión '.$bet->side->label(),
+            'result' => $result->value,
+            'bet_id' => $bet->id,
+            'stream_id' => $stream->id,
+            'stream_round_id' => $round->id,
+            'round_number' => $round->number,
+            'stake' => $entry['stake'],
+        ], $round);
     }
 
     /**
@@ -108,7 +143,8 @@ class SettlementService
             $this->wallet->release($bet->user, $refund, [
                 'bet_id' => $bet->id,
                 'stream_id' => $bet->stream_id,
-                'reference' => $bet->stream?->code.' · '.$bet->side->label().' · Devolución',
+                'stream_round_id' => $bet->stream_round_id,
+                'reference' => $bet->stream?->code.' · Jugada '.($bet->round?->number ?? '-').' · '.$bet->side->label().' · Devolución',
                 'method' => 'Saldo',
                 'metadata' => [
                     'stake' => (float) $bet->amount,
@@ -116,6 +152,7 @@ class SettlementService
                     'refund' => $refund,
                     'modality' => $bet->modality?->value,
                     'percentage' => $bet->percentage,
+                    'stream_round_id' => $bet->stream_round_id,
                 ],
             ]);
         }
@@ -126,18 +163,30 @@ class SettlementService
     /**
      * @param  array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}  $entry
      */
-    private function refund(Stream $stream, StreamResult $result, array $entry): void
+    private function refund(StreamRound $round, StreamResult $result, array $entry): void
     {
         $bet = $entry['bet'];
+        $stream = $round->stream;
 
         if ($entry['commission'] > 0) {
             $this->wallet->removeHeld($bet->user, $entry['commission']);
+            $this->platformWallet->creditCommission($entry['commission'], $stream, $bet, [
+                'reference' => $stream->code.' · Jugada '.$round->number.' · Comisión '.$bet->side->label(),
+                'result' => $result->value,
+                'bet_id' => $bet->id,
+                'stream_id' => $stream->id,
+                'stream_round_id' => $round->id,
+                'round_number' => $round->number,
+                'stake' => $entry['stake'],
+                'kind' => 'refund',
+            ], $round);
         }
 
         $this->wallet->release($bet->user, $entry['payout'], [
             'bet_id' => $bet->id,
             'stream_id' => $stream->id,
-            'reference' => $stream->code.' · '.$bet->side->label().($result->isDraw() ? ' · Tablas' : ''),
+            'stream_round_id' => $round->id,
+            'reference' => $stream->code.' · Jugada '.$round->number.' · '.$bet->side->label().($result->isDraw() ? ' · Tablas' : ''),
             'method' => 'Saldo',
             'metadata' => [
                 'stake' => $entry['stake'],
@@ -145,6 +194,8 @@ class SettlementService
                 'result' => $result->value,
                 'modality' => $bet->modality?->value,
                 'percentage' => $bet->percentage,
+                'stream_round_id' => $round->id,
+                'round_number' => $round->number,
             ],
         ]);
 
@@ -157,11 +208,14 @@ class SettlementService
      *     totals: array{stake: float, commission: float, payout: float, refunded: float, refund_commission: float}
      * }
      */
-    private function plan(Stream $stream, StreamResult $result, bool $lock = false): array
+    private function plan(StreamRound $round, StreamResult $result, bool $lock = false): array
     {
+        $round->loadMissing('stream');
+        $rate = (float) $round->stream->commission_rate;
+
         $matchedQuery = Bet::query()
-            ->with('user')
-            ->where('stream_id', $stream->id)
+            ->with(['user', 'round', 'stream'])
+            ->where('stream_round_id', $round->id)
             ->where('status', BetStatus::Emparejada)
             ->orderBy('id');
 
@@ -180,7 +234,7 @@ class SettlementService
             $pair = [$bet];
 
             if ($bet->matched_bet_id !== null) {
-                $counterQuery = Bet::query()->with('user')->whereKey($bet->matched_bet_id);
+                $counterQuery = Bet::query()->with(['user', 'round', 'stream'])->whereKey($bet->matched_bet_id);
 
                 if ($lock) {
                     $counterQuery->lockForUpdate();
@@ -197,12 +251,12 @@ class SettlementService
                 $processed[] = $item->id;
             }
 
-            array_push($entries, ...$this->pairEntries($result, $pair, (float) $stream->commission_rate));
+            array_push($entries, ...$this->pairEntries($result, $pair, $rate));
         }
 
         $pendingQuery = Bet::query()
-            ->with('user')
-            ->where('stream_id', $stream->id)
+            ->with(['user', 'round', 'stream'])
+            ->where('stream_round_id', $round->id)
             ->where('status', BetStatus::Pendiente);
 
         if ($lock) {
@@ -231,10 +285,6 @@ class SettlementService
 
         if ($result->isDraw()) {
             return array_map(function (Bet $bet) use ($rate) {
-                if ($bet->hasTerms()) {
-                    return $this->refundEntry($bet, 0.0);
-                }
-
                 $stake = (float) $bet->amount;
                 $commission = round($stake * $rate / 400, 2);
 
@@ -249,7 +299,7 @@ class SettlementService
         $winnerSide = $result === StreamResult::Rojo ? BetSide::Rojo : BetSide::Verde;
 
         if ($this->pairHasTerms($pair)) {
-            return $this->termPairEntries($pair, $winnerSide);
+            return $this->termPairEntries($pair, $winnerSide, $rate);
         }
 
         return array_map(function (Bet $bet) use ($winnerSide, $rate) {
@@ -278,12 +328,12 @@ class SettlementService
      * @param  array<int, Bet>  $pair
      * @return array<int, array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}>
      */
-    private function termPairEntries(array $pair, BetSide $winnerSide): array
+    private function termPairEntries(array $pair, BetSide $winnerSide, float $rate): array
     {
         $this->assertComplementary($pair);
 
-        return array_map(function (Bet $bet) use ($winnerSide) {
-            $terms = BetCalculator::terms((string) $bet->amount, (int) $bet->percentage, $bet->modality);
+        return array_map(function (Bet $bet) use ($winnerSide, $rate) {
+            $terms = BetCalculator::terms((string) $bet->amount, (int) $bet->percentage, $bet->modality, $rate);
 
             if ($bet->side !== $winnerSide) {
                 return $this->entry(
@@ -301,10 +351,8 @@ class SettlementService
                 $bet,
                 'win',
                 $terms['stake'],
-                0.0,
+                $terms['commission'],
                 $terms['payout'],
-                0.0,
-                0.0,
             );
         }, $pair);
     }
@@ -314,28 +362,18 @@ class SettlementService
      */
     private function assertComplementary(array $pair): void
     {
-        if (count($pair) !== 2) {
-            throw ValidationException::withMessages([
-                'result' => 'La apuesta con modalidad DAR/AGARRAR no tiene contraparte válida.',
-            ]);
-        }
-
         [$a, $b] = array_values($pair);
 
-        if (! $a->hasTerms() || ! $b->hasTerms()) {
-            throw ValidationException::withMessages([
-                'result' => 'Las apuestas emparejadas deben tener modalidad y porcentaje.',
-            ]);
-        }
-
-        $complementary = $a->side !== $b->side
+        $complementary = $a->hasTerms()
+            && $b->hasTerms()
+            && $a->side === $b->side->opposite()
             && $a->modality === $b->modality?->opposite()
             && (int) $a->percentage === (int) $b->percentage
-            && BetCalculator::toCents((string) $a->amount) === BetCalculator::toCents((string) $b->amount);
+            && (float) $a->amount === (float) $b->amount;
 
         if (! $complementary) {
             throw ValidationException::withMessages([
-                'result' => 'Las apuestas DAR/AGARRAR emparejadas no son complementarias.',
+                'result' => 'La pareja de participaciones no es compatible para liquidación.',
             ]);
         }
     }
@@ -346,6 +384,7 @@ class SettlementService
     private function refundEntry(Bet $bet, float $commission = 0.0): array
     {
         $stake = (float) $bet->amount;
+        $commission = round($commission, 2);
 
         return $this->entry($bet, 'refund', $stake, $commission, round($stake - $commission, 2));
     }
@@ -353,16 +392,16 @@ class SettlementService
     /**
      * @return array{bet: Bet, outcome: string, stake: float, commission: float, payout: float, loss?: float, refund?: float}
      */
-    private function entry(Bet $bet, string $outcome, float $stake, float $commission = 0.0, float $payout = 0.0, float $loss = 0.0, float $refund = 0.0): array
+    private function entry(Bet $bet, string $outcome, float $stake, float $commission, float $payout, float $loss = 0.0, float $refund = 0.0): array
     {
         return [
             'bet' => $bet,
             'outcome' => $outcome,
-            'stake' => $stake,
-            'commission' => $commission,
-            'payout' => $payout,
-            'loss' => $loss,
-            'refund' => $refund,
+            'stake' => round($stake, 2),
+            'commission' => round($commission, 2),
+            'payout' => round($payout, 2),
+            'loss' => round($loss, 2),
+            'refund' => round($refund, 2),
         ];
     }
 
@@ -391,6 +430,6 @@ class SettlementService
             }
         }
 
-        return $totals;
+        return array_map(fn (float $value) => round($value, 2), $totals);
     }
 }

@@ -145,30 +145,29 @@ class MovementService
             throw ValidationException::withMessages(['amount' => 'El ajuste debe ser distinto de cero.']);
         }
 
-        $status = $amount > 0 ? MovementStatus::Acreditado : MovementStatus::Aprobado;
+        return DB::transaction(function () use ($user, $amount, $concept, $admin) {
+            $status = $amount > 0 ? MovementStatus::Acreditado : MovementStatus::Aprobado;
 
-        if ($amount > 0) {
-            $this->wallet->addAvailable($user, $amount);
-        } else {
-            $this->wallet->debit($user, abs($amount), MovementType::Ajuste, $status, [
+            if ($amount > 0) {
+                $this->wallet->addAvailable($user, $amount);
+            } else {
+                $this->wallet->deductAvailable($user, abs($amount));
+            }
+
+            $wallet = $this->wallet->ensure($user)->fresh();
+
+            return Movement::query()->create([
+                'user_id' => $user->id,
+                'type' => MovementType::Ajuste,
+                'amount' => abs($amount),
                 'method' => 'Administración',
+                'status' => $status,
                 'reference' => $concept,
+                'balance_after' => $wallet->available_balance,
+                'reviewed_by' => $admin->id,
+                'reviewed_at' => now(),
             ]);
-        }
-
-        $wallet = $this->wallet->ensure($user)->fresh();
-
-        return Movement::query()->create([
-            'user_id' => $user->id,
-            'type' => MovementType::Ajuste,
-            'amount' => abs($amount),
-            'method' => 'Administración',
-            'status' => $status,
-            'reference' => $concept,
-            'balance_after' => $wallet->available_balance,
-            'reviewed_by' => $admin->id,
-            'reviewed_at' => now(),
-        ]);
+        });
     }
 
     private function assertAmount(float $amount): void

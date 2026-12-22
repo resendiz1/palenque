@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Enums\BetModality;
 use App\Enums\BetSide;
 use App\Enums\BetStatus;
+use App\Enums\StreamStatus;
 use App\Models\Bet;
 use App\Models\Stream;
+use App\Models\StreamRound;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,13 +19,14 @@ class BetService
 
     public function createOffer(User $user, Stream $stream, BetSide $side, float|string $amount, ?BetModality $modality = null, ?int $percentage = null): Bet
     {
-        $this->assertStreamAccepts($stream);
+        $round = $this->assertStreamAccepts($stream);
         $terms = $this->normalizeTerms($amount, $modality, $percentage);
-        $reference = $stream->code.' · '.$side->label().($terms['modality'] ? ' · '.$terms['modality']->label().($terms['percentage']).'%' : '');
+        $reference = $stream->code.' · Jugada '.$round->number.' · '.$side->label().($terms['modality'] ? ' · '.$terms['modality']->label().($terms['percentage']).'%' : '');
 
-        return DB::transaction(function () use ($user, $stream, $side, $terms, $reference) {
+        return DB::transaction(function () use ($user, $stream, $round, $side, $terms, $reference) {
             $bet = Bet::query()->create([
                 'stream_id' => $stream->id,
+                'stream_round_id' => $round->id,
                 'user_id' => $user->id,
                 'side' => $side,
                 'modality' => $terms['modality']?->value,
@@ -35,6 +38,7 @@ class BetService
             $this->wallet->hold($user, $terms['amount'], [
                 'bet_id' => $bet->id,
                 'stream_id' => $stream->id,
+                'stream_round_id' => $round->id,
                 'reference' => $reference,
                 'method' => 'Saldo',
             ]);
@@ -47,7 +51,7 @@ class BetService
 
     public function cover(User $user, Bet $offer): Bet
     {
-        $offer->loadMissing('stream');
+        $offer->loadMissing('stream', 'round');
 
         if ($offer->status !== BetStatus::Pendiente) {
             throw ValidationException::withMessages(['offer' => 'Esta oferta ya no está disponible.']);
@@ -57,9 +61,9 @@ class BetService
             throw ValidationException::withMessages(['offer' => 'No puedes cubrir tu propia oferta.']);
         }
 
-        $this->assertStreamAccepts($offer->stream);
+        $round = $this->assertStreamAccepts($offer->stream, $offer->round);
 
-        $reference = $offer->stream->code.' · '.$offer->side->opposite()->label().($offer->modality ? ' · '.$offer->modality->opposite()->label().$offer->percentage.'%' : '');
+        $reference = $offer->stream->code.' · Jugada '.$round->number.' · '.$offer->side->opposite()->label().($offer->modality ? ' · '.$offer->modality->opposite()->label().$offer->percentage.'%' : '');
 
         return DB::transaction(function () use ($user, $offer, $reference) {
             $locked = Bet::query()->whereKey($offer->id)->lockForUpdate()->first();
@@ -70,6 +74,7 @@ class BetService
 
             $cover = Bet::query()->create([
                 'stream_id' => $locked->stream_id,
+                'stream_round_id' => $locked->stream_round_id,
                 'user_id' => $user->id,
                 'side' => $locked->side->opposite(),
                 'modality' => $locked->modality?->opposite()?->value,
@@ -82,6 +87,7 @@ class BetService
             $this->wallet->hold($user, (float) $locked->amount, [
                 'bet_id' => $cover->id,
                 'stream_id' => $locked->stream_id,
+                'stream_round_id' => $locked->stream_round_id,
                 'reference' => $reference,
                 'method' => 'Saldo',
             ]);
@@ -109,6 +115,7 @@ class BetService
             $this->wallet->release($user, (float) $bet->amount, [
                 'bet_id' => $bet->id,
                 'stream_id' => $bet->stream_id,
+                'stream_round_id' => $bet->stream_round_id,
                 'reference' => $bet->stream?->code.' · '.$bet->side->label(),
                 'method' => 'Saldo',
             ]);
@@ -121,6 +128,7 @@ class BetService
     {
         $query = Bet::query()
             ->where('stream_id', $bet->stream_id)
+            ->where('stream_round_id', $bet->stream_round_id)
             ->where('side', $bet->side->opposite()->value)
             ->where('status', BetStatus::Pendiente->value)
             ->where('amount', $bet->amount)
@@ -151,13 +159,23 @@ class BetService
         ]);
     }
 
-    private function assertStreamAccepts(Stream $stream): void
+    private function assertStreamAccepts(Stream $stream, ?StreamRound $round = null): StreamRound
     {
-        if (! $stream->acceptsOffers()) {
+        if ($stream->status !== StreamStatus::EnVivo) {
             throw ValidationException::withMessages([
                 'stream' => 'Las participaciones de esta transmisión están cerradas.',
             ]);
         }
+
+        $round ??= $stream->activeRoundModel();
+
+        if ($round === null || $round->stream_id !== $stream->id || ! $round->acceptsOffers()) {
+            throw ValidationException::withMessages([
+                'stream' => 'Las participaciones de esta jugada están cerradas.',
+            ]);
+        }
+
+        return $round;
     }
 
     /**

@@ -85,6 +85,30 @@
       </section>
 
         <section class="panel">
+          <div class="panel-heading"><div><h3>Estado de cuenta</h3><p>Control de acceso del usuario.</p></div></div>
+          @if($user->isBlocked())
+            <div style="display:grid;gap:8px">
+              <div><span class="status-rejected">Bloqueado</span></div>
+              <small class="tiny-muted">Bloqueado el {{ $user->blocked_at->format('d M Y, H:i') }}</small>
+              <p style="margin:0;font-size:13px"><b>Motivo:</b> {{ $user->blocked_reason }}</p>
+              <form method="POST" action="{{ route('admin.users.unblock', $user) }}" data-confirm="¿Desbloquear a {{ $user->displayName() }}?">
+                @csrf
+                <button class="row-action approve" type="submit">Desbloquear usuario</button>
+              </form>
+            </div>
+          @else
+            <form method="POST" action="{{ route('admin.users.block', $user) }}" style="display:grid;gap:10px">
+              @csrf
+              <label class="field"><span style="font-size:12px;font-weight:700">Motivo del bloqueo</span>
+                <textarea name="reason" rows="3" maxlength="255" required placeholder="Describe el motivo del bloqueo" style="width:100%;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:7px;padding:9px 11px;resize:vertical"></textarea>
+              </label>
+              <button class="row-action danger" type="submit">Bloquear usuario</button>
+              <small class="form-note">El usuario no podrá iniciar sesión mientras esté bloqueado.</small>
+            </form>
+          @endif
+        </section>
+
+        <section class="panel">
           <div class="panel-heading"><div><h3>Ajustar saldo</h3><p>Registra un ajuste con concepto y trazabilidad.</p></div></div>
           <form method="POST" action="{{ route('admin.users.adjust', $user) }}" style="display:grid;gap:10px">
             @csrf
@@ -110,7 +134,7 @@
           @forelse($movements as $movement)
             <tr>
               <td><b>{{ $movement->type->label() }}</b></td>
-              <td class="{{ $movement->type->isCredit() ? 'good' : 'negative' }}">{{ $movement->type->isCredit() ? '+' : '−' }}${{ number_format((float) $movement->amount, 2) }}</td>
+              <td class="{{ $movement->isCredit() ? 'good' : 'negative' }}">{{ $movement->isCredit() ? '+' : '−' }}${{ number_format((float) $movement->amount, 2) }}</td>
               <td>{{ $movement->method ?: '—' }}</td>
               <td><span class="{{ $statusClass($movement->status) }}">{{ $movement->status->label() }}</span></td>
               <td>{{ $movement->reference ?: '—' }}</td>
